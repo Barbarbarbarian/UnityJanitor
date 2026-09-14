@@ -1,0 +1,116 @@
+using UnityJanitor.Core.MetaScanning;
+using Xunit;
+
+namespace UnityJanitor.Tests;
+
+public class ProjectComparerTests : IDisposable {
+    readonly string _root;
+    readonly string _projectA;
+    readonly string _projectB;
+
+    public ProjectComparerTests() {
+        _root = Path.Combine(Path.GetTempPath(), "UnityJanitorDiffTests_" + Guid.NewGuid().ToString("N"));
+        _projectA = Path.Combine(_root, "A");
+        _projectB = Path.Combine(_root, "B");
+        foreach (var dir in new[] { _projectA, _projectB })
+            Directory.CreateDirectory(Path.Combine(dir, "Assets"));
+    }
+
+    public void Dispose() {
+        try { Directory.Delete(_root, true); } catch { /* 忽略清理失败 */ }
+    }
+
+    static void CreateAsset(string projectRoot, string relativePath, string guid, string content = "x") {
+        var assetPath = Path.Combine(projectRoot, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(assetPath)!);
+        File.WriteAllText(assetPath, content);
+        File.WriteAllText(assetPath + ".meta", $"fileFormatVersion: 2\nguid: {guid}\n");
+    }
+
+    [Fact]
+    public async Task Diff_OnlyInOneProject_Detected() {
+        CreateAsset(_projectA, "Assets/onlyA.cs", "00000000000000000000000000000001");
+        CreateAsset(_projectB, "Assets/onlyB.cs", "00000000000000000000000000000002");
+
+        var result = await ProjectComparer.DiffAsync(_projectA, _projectB);
+
+        Assert.Equal(2, result.Entries.Count);
+        Assert.All(result.Entries, e => Assert.Null(e.ContentEqual));
+        Assert.Contains(result.Entries, e => e.Status == ProjectDiffStatus.OnlyInA && e.SizeA > 0);
+        Assert.Contains(result.Entries, e => e.Status == ProjectDiffStatus.OnlyInB && e.SizeB > 0);
+    }
+
+    [Fact]
+    public async Task Diff_MovedGuid_WithEqualContent() {
+        CreateAsset(_projectA, "Assets/old/thing.png", "00000000000000000000000000000003", "same-bytes");
+        CreateAsset(_projectB, "Assets/new/thing.png", "00000000000000000000000000000003", "same-bytes");
+
+        var result = await ProjectComparer.DiffAsync(_projectA, _projectB);
+
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal(ProjectDiffStatus.Moved, entry.Status);
+        Assert.True(entry.ContentEqual);
+    }
+
+    [Fact]
+    public async Task Diff_ChangedGuid_SamePathDifferentContent() {
+        CreateAsset(_projectA, "Assets/script.cs", "00000000000000000000000000000004", "version 1");
+        CreateAsset(_projectB, "Assets/script.cs", "00000000000000000000000000000004", "version 2");
+
+        var result = await ProjectComparer.DiffAsync(_projectA, _projectB);
+
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal(ProjectDiffStatus.Changed, entry.Status);
+        Assert.False(entry.ContentEqual);
+    }
+
+    [Fact]
+    public async Task Diff_IdenticalGuid_Excluded() {
+        CreateAsset(_projectA, "Assets/same.cs", "00000000000000000000000000000005", "same");
+        CreateAsset(_projectB, "Assets/same.cs", "00000000000000000000000000000005", "same");
+
+        var result = await ProjectComparer.DiffAsync(_projectA, _projectB);
+
+        Assert.Empty(result.Entries);
+        Assert.Equal(1, result.IdenticalCount);
+    }
+
+    [Fact]
+    public async Task Diff_DuplicateGuidInProject_SafeAndReported() {
+        // 旧工具 Dictionary.Add 遇同工程 GUID 重复直接抛异常；重写版必须安全处理
+        CreateAsset(_projectA, "Assets/copy1.cs", "00000000000000000000000000000006", "a");
+        CreateAsset(_projectA, "Assets/copy2.cs", "00000000000000000000000000000006", "b");
+
+        var result = await ProjectComparer.DiffAsync(_projectA, _projectB);
+
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal(ProjectDiffStatus.OnlyInA, entry.Status);
+        Assert.Equal(2, entry.RelativePathsA.Count);
+    }
+
+    [Fact]
+    public async Task Diff_FolderAsset_SkipsContentCompare() {
+        // 两边同路径的文件夹：内容比对跳过，视为相同
+        var dirA = Path.Combine(_projectA, "Assets", "Folder");
+        var dirB = Path.Combine(_projectB, "Assets", "Folder");
+        Directory.CreateDirectory(dirA);
+        Directory.CreateDirectory(dirB);
+        File.WriteAllText(Path.Combine(_projectA, "Assets", "Folder.meta"),
+            "fileFormatVersion: 2\nfolderAsset: yes\nguid: 00000000000000000000000000000007\n");
+        File.WriteAllText(Path.Combine(_projectB, "Assets", "Folder.meta"),
+            "fileFormatVersion: 2\nfolderAsset: yes\nguid: 00000000000000000000000000000007\n");
+
+        var result = await ProjectComparer.DiffAsync(_projectA, _projectB);
+
+        Assert.Empty(result.Entries);
+        Assert.Equal(1, result.IdenticalCount);
+    }
+
+    [Fact]
+    public async Task Diff_ProjectMissingAssets_Throws() {
+        var notUnity = Path.Combine(_root, "NotUnity");
+        Directory.CreateDirectory(notUnity);
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => ProjectComparer.DiffAsync(notUnity, _projectA));
+    }
+}

@@ -18,9 +18,7 @@ public partial class MainWindowViewModel : ViewModelBase {
             new("Library 清理", new LibraryCleanerViewModel(settings)),
             new("打包目录扫描", new BuildScanViewModel(settings)),
             new("GUID 重复扫描", new GuidScanViewModel(settings)),
-            new("工程对比", new PlaceholderPageViewModel(
-                "工程对比",
-                "此功能将在阶段二提供：按 GUID 对比两个 Unity 工程的资源差异（仅一方有 / 路径改变 / 内容改变）。")),
+            new("工程对比", new ProjectDiffViewModel(settings)),
             new("重复文件 → 硬链接", new PlaceholderPageViewModel(
                 "重复文件 → 硬链接",
                 "此功能将在阶段三提供：查找内容重复的文件并转换为 NTFS 硬链接以释放磁盘空间。")),
@@ -33,6 +31,7 @@ public partial class MainWindowViewModel : ViewModelBase {
         var library = NavItems.Select(i => i.Page).OfType<LibraryCleanerViewModel>().FirstOrDefault();
         var build = NavItems.Select(i => i.Page).OfType<BuildScanViewModel>().FirstOrDefault();
         var guid = NavItems.Select(i => i.Page).OfType<GuidScanViewModel>().FirstOrDefault();
+        var diff = NavItems.Select(i => i.Page).OfType<ProjectDiffViewModel>().FirstOrDefault();
         return new UiSettings {
             LibraryRoot = library?.RootDirectory ?? "",
             LibraryDepth = library?.Depth ?? 3,
@@ -43,6 +42,8 @@ public partial class MainWindowViewModel : ViewModelBase {
             BuildRoot = build?.RootDirectory ?? "",
             BuildDepth = build?.Depth ?? 3,
             GuidRoot = guid?.RootDirectory ?? "",
+            DiffRootA = diff?.RootA ?? "",
+            DiffRootB = diff?.RootB ?? "",
         };
     }
 

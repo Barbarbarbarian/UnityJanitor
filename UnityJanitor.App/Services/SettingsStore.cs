@@ -12,7 +12,9 @@ public sealed record UiSettings(
     bool LibraryIncludeUserSettings = true,
     string BuildRoot = "",
     int BuildDepth = 3,
-    string GuidRoot = "");
+    string GuidRoot = "",
+    string DiffRootA = "",
+    string DiffRootB = "");
 
 public static class SettingsStore {
     static string FilePath => Path.Combine(

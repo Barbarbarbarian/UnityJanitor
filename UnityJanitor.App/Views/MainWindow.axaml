@@ -33,6 +33,10 @@
                               DataType="{x:Type pages:GuidScanViewModel}">
                     <pageViews:GuidScanPage />
                 </DataTemplate>
+                <DataTemplate x:DataType="pages:ProjectDiffViewModel"
+                              DataType="{x:Type pages:ProjectDiffViewModel}">
+                    <pageViews:ProjectDiffPage />
+                </DataTemplate>
                 <DataTemplate x:DataType="pages:PlaceholderPageViewModel"
                               DataType="{x:Type pages:PlaceholderPageViewModel}">
                     <pageViews:PlaceholderPage />

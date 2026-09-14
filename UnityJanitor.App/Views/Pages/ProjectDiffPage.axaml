@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+             x:Class="UnityJanitor.App.Views.Pages.ProjectDiffPage"
+             x:DataType="pages:ProjectDiffViewModel">
+    <Grid RowDefinitions="Auto,Auto,*" Margin="4">
+
+        <!-- 参数区 -->
+        <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0" Text="工程 A：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding RootA, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="包含 Assets 的 Unity 工程文件夹" />
+                <Button Grid.Column="2" Content="浏览…" Click="OnBrowseAClick" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0" Text="工程 B：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding RootB, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="包含 Assets 的 Unity 工程文件夹" />
+                <Button Grid.Column="2" Content="浏览…" Click="OnBrowseBClick" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <Button Content="开始对比" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsScanning}" />
+                <Button Content="取消" Command="{Binding ScanCancelCommand}" IsVisible="{Binding IsScanning}" />
+                <Button Content="交换 A、B" Command="{Binding SwapCommand}" IsEnabled="{Binding !IsScanning}" />
+            </StackPanel>
+            <TextBlock Text="按 GUID 对比两个工程的 Assets 与 Packages 资源，仅列出存在差异的 GUID；路径不同也会比对内容，以区分纯移动与移动且修改。本页仅分析，不会修改任何文件。"
+                       FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 进度与状态 -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsScanning}" Height="4" />
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 结果列表 -->
+        <ListBox Grid.Row="2" ItemsSource="{Binding Entries}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="pages:ProjectDiffEntryItemViewModel">
+                    <StackPanel Margin="0,6" Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Background="{Binding StatusBrush}" CornerRadius="3" Padding="6,2"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="White" />
+                            </Border>
+                            <TextBlock Text="{Binding GuidText}" FontFamily="Consolas" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding ContentEqualText}" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{Binding ContentEqualBrush}" VerticalAlignment="Center"
+                                       IsVisible="{Binding HasContentEqualNote}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding LineA}" FontSize="12" Opacity="0.75" Margin="14,0,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding LineB}" FontSize="12" Opacity="0.75" Margin="14,0,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>
