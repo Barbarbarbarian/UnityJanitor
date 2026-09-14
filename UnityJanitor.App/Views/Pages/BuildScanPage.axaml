@@ -55,6 +55,8 @@
                                 <TextBlock Text="{Binding DetailText}" FontSize="12" Opacity="0.65"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
+                            <Button Content="打开目录" Command="{Binding OpenBuildCommand}"
+                                    VerticalAlignment="Center" Padding="10,4" />
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

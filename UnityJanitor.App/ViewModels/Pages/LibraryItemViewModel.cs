@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using UnityJanitor.Core;
 using UnityJanitor.Core.LibraryCleaning;
 
@@ -22,5 +24,11 @@ public partial class LibraryItemViewModel : ViewModelBase {
         parts.Add($"最后修改 {entry.LastWriteTime:yyyy-MM-dd HH:mm}");
         SizeText = ByteFormat.Format(entry.TotalSizeBytes);
         DetailText = string.Join(" · ", parts);
+    }
+
+    [RelayCommand]
+    private void OpenProject() {
+        if (Directory.Exists(Entry.ProjectPath))
+            Process.Start(new ProcessStartInfo { FileName = Entry.ProjectPath, UseShellExecute = true });
     }
 }
