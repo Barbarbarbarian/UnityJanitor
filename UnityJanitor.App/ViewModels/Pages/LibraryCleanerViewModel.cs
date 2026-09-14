@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using UnityJanitor.App.Services;
 using UnityJanitor.Core;
 using UnityJanitor.Core.LibraryCleaning;
 
@@ -27,6 +28,15 @@ public partial class LibraryCleanerViewModel : ViewModelBase {
 
     [ObservableProperty]
     private bool _includeUserSettings = true;
+
+    public LibraryCleanerViewModel(UiSettings settings) {
+        RootDirectory = settings.LibraryRoot;
+        Depth = settings.LibraryDepth is >= 0 and <= 8 ? settings.LibraryDepth : Depth;
+        IncludeTemp = settings.LibraryIncludeTemp;
+        IncludeLogs = settings.LibraryIncludeLogs;
+        IncludeObj = settings.LibraryIncludeObj;
+        IncludeUserSettings = settings.LibraryIncludeUserSettings;
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBusy))]

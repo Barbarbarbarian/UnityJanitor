@@ -25,6 +25,10 @@
                               DataType="{x:Type pages:LibraryCleanerViewModel}">
                     <pageViews:LibraryCleanerPage />
                 </DataTemplate>
+                <DataTemplate x:DataType="pages:BuildScanViewModel"
+                              DataType="{x:Type pages:BuildScanViewModel}">
+                    <pageViews:BuildScanPage />
+                </DataTemplate>
                 <DataTemplate x:DataType="pages:PlaceholderPageViewModel"
                               DataType="{x:Type pages:PlaceholderPageViewModel}">
                     <pageViews:PlaceholderPage />

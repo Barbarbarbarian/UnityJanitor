@@ -19,11 +19,6 @@ public sealed record ProjectCleanEntry(
     long TotalSizeBytes,
     DateTime LastWriteTime);
 
-public sealed record ScanProgress(string Message, int ProjectsFound);
-
-/// <summary>删除进度：ProjectsCompleted 为已完成的工程数，CurrentPath 为正在删除的工程。</summary>
-public sealed record DeleteProgress(int ProjectsCompleted, int TotalProjects, string CurrentPath);
-
 public sealed record EntryDeleteResult(string ProjectPath, bool Success, long FreedBytes, string? Error);
 
 public sealed class LibraryCleanOptions {

@@ -1,3 +1,4 @@
+using UnityJanitor.Core;
 using UnityJanitor.Core.LibraryCleaning;
 using Xunit;
 

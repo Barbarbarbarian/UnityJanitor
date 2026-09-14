@@ -5,18 +5,6 @@ namespace UnityJanitor.Core.LibraryCleaning;
 /// 取代原 Remove-UnityLibraries.ps1。
 /// </summary>
 public static class LibraryCleaner {
-    // 跳过 ReparsePoint（junction/symlink）以避免遍历循环；显式替换默认值以包含隐藏/系统目录
-    static readonly EnumerationOptions TraverseOptions = new() {
-        IgnoreInaccessible = true,
-        AttributesToSkip = FileAttributes.ReparsePoint,
-        RecurseSubdirectories = false,
-    };
-    static readonly EnumerationOptions SizeOptions = new() {
-        IgnoreInaccessible = true,
-        AttributesToSkip = FileAttributes.ReparsePoint,
-        RecurseSubdirectories = true,
-    };
-
     public static async Task<IReadOnlyList<ProjectCleanEntry>> ScanAsync(
         string root,
         LibraryCleanOptions options,
@@ -55,7 +43,7 @@ public static class LibraryCleaner {
             if (depth >= options.Depth)
                 continue;
             try {
-                foreach (var sub in Directory.EnumerateDirectories(dir, "*", TraverseOptions))
+                foreach (var sub in Directory.EnumerateDirectories(dir, "*", Filesystem.TraverseOptions))
                     queue.Enqueue((sub, depth + 1));
             }
             catch (IOException) { /* 无权限或已移除，忽略 */ }
@@ -73,14 +61,14 @@ public static class LibraryCleaner {
     }
 
     static ProjectCleanEntry Analyze(string projectPath, string libraryPath, LibraryCleanOptions options, CancellationToken ct) {
-        long librarySize = GetDirectorySize(libraryPath);
+        long librarySize = Filesystem.GetDirectorySize(libraryPath);
         var extras = new List<ExtraFolderInfo>(4);
         foreach (var kind in options.EnabledExtras) {
             ct.ThrowIfCancellationRequested();
             var path = Path.Combine(projectPath, LibraryCleanOptions.GetFolderName(kind));
             if (!Directory.Exists(path))
                 continue;
-            long size = GetDirectorySize(path);
+            long size = Filesystem.GetDirectorySize(path);
             if (size <= 0)
                 continue;
             extras.Add(new ExtraFolderInfo(kind, path, size));
@@ -95,14 +83,6 @@ public static class LibraryCleaner {
             lastWrite = DateTime.MinValue;
         }
         return new ProjectCleanEntry(projectPath, libraryPath, librarySize, extras, total, lastWrite);
-    }
-
-    static long GetDirectorySize(string path) {
-        long total = 0;
-        var dirInfo = new DirectoryInfo(path);
-        foreach (var file in dirInfo.EnumerateFiles("*", SizeOptions))
-            total += file.Length;
-        return total;
     }
 
     public static async Task<IReadOnlyList<EntryDeleteResult>> DeleteAsync(
@@ -130,7 +110,7 @@ public static class LibraryCleaner {
                 foreach (var (path, size) in targets) {
                     if (!Directory.Exists(path))
                         continue;
-                    DeleteDirectory(path, sendToRecycleBin);
+                    RecycleBin.DeleteDirectory(path, sendToRecycleBin);
                     freed += size;
                 }
                 results.Add(new EntryDeleteResult(entry.ProjectPath, true, freed, null));
@@ -140,22 +120,5 @@ public static class LibraryCleaner {
             }
         }
         return results;
-    }
-
-    static void DeleteDirectory(string path, bool sendToRecycleBin) {
-        if (sendToRecycleBin)
-            RecycleDirectory(path);
-        else
-            Directory.Delete(path, recursive: true);
-    }
-
-    static void RecycleDirectory(string path) {
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("移入回收站仅支持 Windows。");
-        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(
-            path,
-            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
-            Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin,
-            Microsoft.VisualBasic.FileIO.UICancelOption.DoNothing);
     }
 }
