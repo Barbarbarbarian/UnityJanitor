@@ -6,6 +6,8 @@ namespace UnityJanitor.Core.DuplicateLinking;
 /// <summary>
 /// 大小 → 哈希两阶段重复文件扫描：先按文件大小分组，只对大小相同的文件算 MD5，
 /// 大小唯一的文件不哈希——这是性能差数量级的关键。
+/// 哈希阶段每确认一组（同一哈希集齐第二个文件）立即经 groupProgress 上报供 UI 增量显示，
+/// 之后更多成员到来时整组更新再上报；最终以返回值为准。
 /// 取代旧工具 DupeToHardLink（其全量逐文件哈希无此优化）。
 /// </summary>
 public static class DuplicateFileScanner {
@@ -13,10 +15,11 @@ public static class DuplicateFileScanner {
         string root,
         DuplicateScanOptions? options = null,
         IProgress<ScanProgress>? progress = null,
+        IProgress<DuplicateFileGroup>? groupProgress = null,
         CancellationToken ct = default) {
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException($"目录不存在: {root}");
-        return await Task.Run(() => Scan(root, options ?? new DuplicateScanOptions(), progress, ct), ct)
+        return await Task.Run(() => Scan(root, options ?? new DuplicateScanOptions(), progress, groupProgress, ct), ct)
             .ConfigureAwait(false);
     }
 
@@ -24,30 +27,44 @@ public static class DuplicateFileScanner {
         string root,
         DuplicateScanOptions options,
         IProgress<ScanProgress>? progress,
+        IProgress<DuplicateFileGroup>? groupProgress,
         CancellationToken ct) {
         // ── 阶段一：只枚举路径与大小（元数据操作，不读内容）──
         var files = EnumerateFiles(root, options.ExcludedDirectories, progress, ct);
 
-        // ── 阶段二：仅对大小相同的文件并行计算哈希 ──
-        var toHash = files.GroupBy(f => f.Size)
+        // ── 阶段二：仅对大小相同的文件并行计算哈希；桶按大小降序，最有价值的组最早发现 ──
+        var buckets = files.GroupBy(f => f.Size)
             .Where(g => g.Count() > 1 && g.Key > 0) // 0 字节文件无可节省空间且链接无意义，不参与
-            .SelectMany(g => g)
+            .OrderByDescending(g => g.Key)
             .ToList();
+        var toHash = buckets.SelectMany(g => g).ToList();
         var hashByPath = new ConcurrentDictionary<string, string>();
+        var membersByHash = new ConcurrentDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         int done = 0;
-        Parallel.ForEach(toHash, new ParallelOptions {
-            MaxDegreeOfParallelism = Environment.ProcessorCount,
-            CancellationToken = ct,
-        }, file => {
-            hashByPath[file.Path] = ComputeMd5(file.Path);
-            int doneNow = Interlocked.Increment(ref done);
-            if (doneNow % 32 == 1 || doneNow == toHash.Count)
-                progress?.Report(new ScanProgress($"正在计算哈希（{doneNow}/{toHash.Count}）", doneNow));
-        });
+        foreach (var bucket in buckets) {
+            Parallel.ForEach(bucket, new ParallelOptions {
+                MaxDegreeOfParallelism = Environment.ProcessorCount,
+                CancellationToken = ct,
+            }, file => {
+                var hash = ComputeMd5(file.Path);
+                hashByPath[file.Path] = hash;
+                var members = membersByHash.GetOrAdd(hash, _ => new List<string>());
+                List<string> current;
+                lock (members) {
+                    members.Add(file.Path);
+                    current = members.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+                }
+                // 同一哈希集齐第二个文件即成组上报；后续成员到来整组更新再上报
+                if (current.Count >= 2)
+                    groupProgress?.Report(new DuplicateFileGroup(hash, bucket.Key, current));
+                int doneNow = Interlocked.Increment(ref done);
+                if (doneNow % 32 == 1 || doneNow == toHash.Count)
+                    progress?.Report(new ScanProgress($"正在计算哈希（{doneNow}/{toHash.Count}）", doneNow));
+            });
+        }
 
-        // 同尺寸桶内按哈希分组；键带 Size 防止理论上的跨尺寸 MD5 碰撞被混为一组
-        var groups = files.GroupBy(f => f.Size)
-            .Where(g => g.Count() > 1 && g.Key > 0)
+        // 最终结果（成员集合与上报一致，统一按可节省字节排序）
+        var groups = buckets
             .SelectMany(g => g.GroupBy(f => hashByPath[f.Path], StringComparer.OrdinalIgnoreCase))
             .Where(g => g.Count() > 1)
             .Select(g =>

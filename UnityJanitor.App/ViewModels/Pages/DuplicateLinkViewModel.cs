@@ -50,14 +50,41 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
         IsScanning = true;
         StatusText = "扫描中…";
         Entries.Clear();
-        var progress = new Progress<ScanProgress>(p => StatusText = p.Message);
+        var itemsByHash = new Dictionary<string, DuplicateGroupItemViewModel>(StringComparer.OrdinalIgnoreCase);
+        // 扫描阶段的消息只在还没有结果出来时显示，避免覆盖实时计数
+        var phaseProgress = new Progress<ScanProgress>(p => {
+            if (itemsByHash.Count == 0)
+                StatusText = p.Message;
+        });
+        // 哈希阶段每确认一组立即上列表；同哈希更多成员到来时整组更新再上报
+        var groupProgress = new Progress<DuplicateFileGroup>(group => {
+            var item = new DuplicateGroupItemViewModel(group);
+            if (itemsByHash.TryGetValue(group.Hash, out var existing)) {
+                Entries.Remove(existing);
+                existing.PropertyChanged -= OnItemPropertyChanged;
+            }
+            item.PropertyChanged += OnItemPropertyChanged;
+            itemsByHash[group.Hash] = item;
+            InsertSorted(item);
+            StatusText = $"已发现 {itemsByHash.Count} 组重复，可省约 {ByteFormat.Format(TotalSavable())}";
+        });
         try {
-            var result = await DuplicateFileScanner.ScanAsync(RootDirectory, new DuplicateScanOptions(), progress, ct);
+            var result = await DuplicateFileScanner.ScanAsync(RootDirectory, new DuplicateScanOptions(), phaseProgress, groupProgress, ct);
+
+            // 对账：按最终结果重建顺序（可省降序），保留用户在扫描过程中的勾选
+            var selectedHashes = Entries.Where(i => i.IsSelected)
+                .Select(i => i.Group.Hash).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in Entries)
+                entry.PropertyChanged -= OnItemPropertyChanged;
+            Entries.Clear();
+            itemsByHash.Clear();
             foreach (var group in result.Groups) {
-                var item = new DuplicateGroupItemViewModel(group);
+                var item = new DuplicateGroupItemViewModel(group) { IsSelected = selectedHashes.Contains(group.Hash) };
                 item.PropertyChanged += OnItemPropertyChanged;
+                itemsByHash[group.Hash] = item;
                 Entries.Add(item);
             }
+
             StatusText = result.Groups.Count == 0
                 ? $"未发现重复文件（共扫描 {result.FilesScanned} 个文件）。"
                 : $"发现 {result.Groups.Count} 组重复文件，可节省约 {ByteFormat.Format(result.SavableBytes)}。勾选后点击「链接已勾选…」。";
@@ -96,6 +123,23 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
     private void ClearSelection() {
         foreach (var item in Entries)
             item.IsSelected = false;
+    }
+
+    long TotalSavable() =>
+        Entries.Sum(i => (i.Group.Paths.Count - 1) * i.Group.FileSize);
+
+    /// <summary>按可节省字节降序插入，与引擎返回的排序一致；组到达顺序不定，用插入排序维持列表有序。</summary>
+    void InsertSorted(DuplicateGroupItemViewModel item) {
+        long rank = (item.Group.Paths.Count - 1) * item.Group.FileSize;
+        int lo = 0, hi = Entries.Count;
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            if ((Entries[mid].Group.Paths.Count - 1) * Entries[mid].Group.FileSize >= rank)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        Entries.Insert(lo, item);
     }
 
     [RelayCommand]

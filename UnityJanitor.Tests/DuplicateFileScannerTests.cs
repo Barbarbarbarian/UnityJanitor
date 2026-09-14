@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using UnityJanitor.Core.DuplicateLinking;
 using Xunit;
 
@@ -93,5 +94,29 @@ public class DuplicateFileScannerTests : IDisposable {
         var missing = Path.Combine(_root, "Nope");
         await Assert.ThrowsAsync<DirectoryNotFoundException>(
             () => DuplicateFileScanner.ScanAsync(missing));
+    }
+
+    private class ConcurrentGroupCollector : IProgress<DuplicateFileGroup> {
+        public ConcurrentQueue<DuplicateFileGroup> Items { get; } = new();
+        public void Report(DuplicateFileGroup value) => Items.Enqueue(value);
+    }
+
+    [Fact]
+    public async Task Scan_ReportsGroupsIncrementally_BySizeDescending() {
+        // 桶按大小降序处理：大文件的组先上报；2 成员组各上报一次
+        var big = new string('B', 3000);
+        WriteFile(_root, "big1.dat", big);
+        WriteFile(_root, "big2.dat", big);
+        WriteFile(_root, "small1.dat", "s");
+        WriteFile(_root, "small2.dat", "s");
+
+        var collector = new ConcurrentGroupCollector();
+        var result = await DuplicateFileScanner.ScanAsync(_root, null, null, collector);
+
+        Assert.Equal(2, result.Groups.Count);
+        Assert.Equal(2, collector.Items.Count);
+        Assert.Equal(3000, collector.Items.First().FileSize); // 大桶先处理，先上报
+        var reportedHashes = collector.Items.Select(g => g.Hash).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(result.Groups.Select(g => g.Hash).ToHashSet(StringComparer.OrdinalIgnoreCase), reportedHashes);
     }
 }
