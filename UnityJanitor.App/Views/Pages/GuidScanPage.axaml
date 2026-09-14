@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+             x:Class="UnityJanitor.App.Views.Pages.GuidScanPage"
+             x:DataType="pages:GuidScanViewModel">
+    <Grid RowDefinitions="Auto,Auto,*" Margin="4">
+
+        <!-- 参数区 -->
+        <StackPanel Grid.Row="0" Spacing="10" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0" Text="工程根目录：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding RootDirectory, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="包含 Assets 的 Unity 工程文件夹，例如 D:\Projects\MyGame" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button Content="浏览…" Click="OnBrowseClick" />
+                    <Button Content="扫描" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsScanning}" />
+                    <Button Content="取消" Command="{Binding ScanCancelCommand}" IsVisible="{Binding IsScanning}" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="扫描 Assets 与 Packages 下所有 .meta，按 GUID 分组列出被多个资源共享的情况。本页仅分析，不会修改任何文件。"
+                       FontSize="12" Opacity="0.6" />
+        </StackPanel>
+
+        <!-- 进度与状态 -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsScanning}" Height="4" />
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 结果列表（按 GUID 分组） -->
+        <ListBox Grid.Row="2" ItemsSource="{Binding Entries}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="pages:GuidGroupItemViewModel">
+                    <StackPanel Margin="0,6" Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Background="{Binding StatusBrush}" CornerRadius="3" Padding="6,2"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="White" />
+                            </Border>
+                            <TextBlock Text="{Binding GuidText}" FontFamily="Consolas" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CountText}" VerticalAlignment="Center" Opacity="0.7"
+                                       FontSize="12" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding AssetLines}" Margin="14,0,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" FontSize="12" Opacity="0.75"
+                                               TextTrimming="CharacterEllipsis" Margin="0,1" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>

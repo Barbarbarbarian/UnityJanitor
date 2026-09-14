@@ -29,6 +29,10 @@
                               DataType="{x:Type pages:BuildScanViewModel}">
                     <pageViews:BuildScanPage />
                 </DataTemplate>
+                <DataTemplate x:DataType="pages:GuidScanViewModel"
+                              DataType="{x:Type pages:GuidScanViewModel}">
+                    <pageViews:GuidScanPage />
+                </DataTemplate>
                 <DataTemplate x:DataType="pages:PlaceholderPageViewModel"
                               DataType="{x:Type pages:PlaceholderPageViewModel}">
                     <pageViews:PlaceholderPage />

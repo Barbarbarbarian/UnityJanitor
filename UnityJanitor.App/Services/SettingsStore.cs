@@ -11,7 +11,8 @@ public sealed record UiSettings(
     bool LibraryIncludeObj = true,
     bool LibraryIncludeUserSettings = true,
     string BuildRoot = "",
-    int BuildDepth = 3);
+    int BuildDepth = 3,
+    string GuidRoot = "");
 
 public static class SettingsStore {
     static string FilePath => Path.Combine(

@@ -17,9 +17,7 @@ public partial class MainWindowViewModel : ViewModelBase {
         NavItems = new List<NavItem> {
             new("Library 清理", new LibraryCleanerViewModel(settings)),
             new("打包目录扫描", new BuildScanViewModel(settings)),
-            new("GUID 重复扫描", new PlaceholderPageViewModel(
-                "GUID 重复扫描",
-                "此功能将在阶段二提供：扫描 Assets 下 .meta 文件的 GUID 冲突，并判断重复资源的内容是否一致。")),
+            new("GUID 重复扫描", new GuidScanViewModel(settings)),
             new("工程对比", new PlaceholderPageViewModel(
                 "工程对比",
                 "此功能将在阶段二提供：按 GUID 对比两个 Unity 工程的资源差异（仅一方有 / 路径改变 / 内容改变）。")),
@@ -34,6 +32,7 @@ public partial class MainWindowViewModel : ViewModelBase {
     public UiSettings CollectSettings() {
         var library = NavItems.Select(i => i.Page).OfType<LibraryCleanerViewModel>().FirstOrDefault();
         var build = NavItems.Select(i => i.Page).OfType<BuildScanViewModel>().FirstOrDefault();
+        var guid = NavItems.Select(i => i.Page).OfType<GuidScanViewModel>().FirstOrDefault();
         return new UiSettings {
             LibraryRoot = library?.RootDirectory ?? "",
             LibraryDepth = library?.Depth ?? 3,
@@ -43,6 +42,7 @@ public partial class MainWindowViewModel : ViewModelBase {
             LibraryIncludeUserSettings = library?.IncludeUserSettings ?? true,
             BuildRoot = build?.RootDirectory ?? "",
             BuildDepth = build?.Depth ?? 3,
+            GuidRoot = guid?.RootDirectory ?? "",
         };
     }
 
