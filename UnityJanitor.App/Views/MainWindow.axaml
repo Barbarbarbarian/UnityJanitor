@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:UnityJanitor.App.ViewModels"
+        xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+        xmlns:pageViews="clr-namespace:UnityJanitor.App.Views.Pages"
+        x:Class="UnityJanitor.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="UnityJanitor — Unity 工程磁盘维护工具"
+        Width="1000" Height="680" MinWidth="860" MinHeight="560">
+
+    <Grid ColumnDefinitions="210,*">
+        <ListBox Grid.Column="0"
+                 ItemsSource="{Binding NavItems}"
+                 SelectedItem="{Binding CurrentNavItem, Mode=TwoWay}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:NavItem">
+                    <TextBlock Text="{Binding Title}" Margin="16,10" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" Margin="12">
+            <ContentControl.DataTemplates>
+                <DataTemplate x:DataType="pages:LibraryCleanerViewModel"
+                              DataType="{x:Type pages:LibraryCleanerViewModel}">
+                    <pageViews:LibraryCleanerPage />
+                </DataTemplate>
+                <DataTemplate x:DataType="pages:PlaceholderPageViewModel"
+                              DataType="{x:Type pages:PlaceholderPageViewModel}">
+                    <pageViews:PlaceholderPage />
+                </DataTemplate>
+            </ContentControl.DataTemplates>
+        </ContentControl>
+    </Grid>
+</Window>

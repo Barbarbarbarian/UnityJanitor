@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+             x:Class="UnityJanitor.App.Views.Pages.LibraryCleanerPage"
+             x:DataType="pages:LibraryCleanerViewModel">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="4">
+
+        <!-- 参数区 -->
+        <StackPanel Grid.Row="0" Spacing="10" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                <TextBlock Grid.Column="0" Text="根目录：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding RootDirectory, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="要扫描的目录，例如 D:\Projects；扫整盘可直接输入盘符，如 D:\" />
+                <Button Grid.Column="2" Content="浏览…" Click="OnBrowseClick" Margin="0,0,8,0" />
+                <TextBlock Grid.Column="3" Text="深度：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox Grid.Column="4" MinWidth="64"
+                          ItemsSource="{x:Static pages:LibraryCleanerViewModel.DepthChoices}"
+                          SelectedItem="{Binding Depth, Mode=TwoWay}" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <CheckBox Content="Temp" IsChecked="{Binding IncludeTemp, Mode=TwoWay}" />
+                <CheckBox Content="Logs" IsChecked="{Binding IncludeLogs, Mode=TwoWay}" />
+                <CheckBox Content="obj" IsChecked="{Binding IncludeObj, Mode=TwoWay}" />
+                <CheckBox Content="UserSettings" IsChecked="{Binding IncludeUserSettings, Mode=TwoWay}" />
+                <Button Content="扫描" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="取消" Command="{Binding ScanCancelCommand}" IsVisible="{Binding IsScanning}" />
+                <Button Content="取消删除" Command="{Binding ConfirmDeleteCancelCommand}" IsVisible="{Binding IsDeleting}" />
+            </StackPanel>
+            <TextBlock Text="勾选的缓存目录会与 Library 一并统计并删除（均为可再生产物，且通常已被 SVN 忽略）。"
+                       FontSize="12" Opacity="0.6" />
+        </StackPanel>
+
+        <!-- 进度与状态 -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="4" />
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 结果列表 -->
+        <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+                <Button Content="全部勾选" Command="{Binding SelectAllCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="清空勾选" Command="{Binding ClearSelectionCommand}" IsEnabled="{Binding !IsBusy}" />
+                <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center" Opacity="0.75" />
+            </StackPanel>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Entries}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="pages:LibraryItemViewModel">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6">
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"
+                                      IsEnabled="{Binding !$parent[ListBox].((pages:LibraryCleanerViewModel)DataContext).IsBusy}" />
+                            <StackPanel Spacing="2">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="{Binding SizeText}" FontWeight="SemiBold" MinWidth="70" />
+                                    <TextBlock Text="{Binding ProjectPath}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding DetailText}" FontSize="12" Opacity="0.65"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+
+        <!-- 删除操作区 -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16" Margin="0,10,0,0">
+            <RadioButton Content="直接删除（快，不可恢复）" IsChecked="{Binding !UseRecycleBin}" GroupName="DeleteMode"
+                         IsEnabled="{Binding !IsBusy}" />
+            <RadioButton Content="移到回收站（慢，可恢复）" IsChecked="{Binding UseRecycleBin, Mode=TwoWay}" GroupName="DeleteMode"
+                         IsEnabled="{Binding !IsBusy}" />
+            <Button Content="删除已勾选…" Command="{Binding RequestDeleteCommand}" IsEnabled="{Binding !IsBusy}" />
+        </StackPanel>
+
+        <!-- 删除确认横幅 -->
+        <Border Grid.Row="4" IsVisible="{Binding IsConfirmingDelete}"
+                Background="#22D13438" BorderBrush="#D13438" BorderThickness="1"
+                CornerRadius="4" Padding="12" Margin="0,10,0,0">
+            <StackPanel Spacing="10">
+                <TextBlock Text="{Binding SelectionSummary}" FontWeight="SemiBold" />
+                <TextBlock Text="即将删除上述工程中的 Library 及勾选的缓存目录。请确认这些 Unity 工程当前未被打开，确定继续吗？"
+                           TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="确认删除" Command="{Binding ConfirmDeleteCommand}" />
+                    <Button Content="取消" Command="{Binding CancelDeleteCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+             x:Class="UnityJanitor.App.Views.Pages.PlaceholderPage"
+             x:DataType="pages:PlaceholderPageViewModel">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
+        <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <TextBlock Text="{Binding Note}" Opacity="0.65" HorizontalAlignment="Center"
+                   TextAlignment="Center" MaxWidth="420" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

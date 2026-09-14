@@ -1,0 +1,8 @@
+<Project>
+
+  <PropertyGroup>
+    <!-- 版本单一真值源，Publish.ps1 从这里读取 -->
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>
