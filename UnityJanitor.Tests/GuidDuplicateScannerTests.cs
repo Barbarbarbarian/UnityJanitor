@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using UnityJanitor.Core.MetaScanning;
 using Xunit;
 
@@ -124,5 +125,27 @@ public class GuidDuplicateScannerTests : IDisposable {
         Directory.CreateDirectory(empty);
         await Assert.ThrowsAsync<ArgumentException>(
             () => GuidDuplicateScanner.ScanAsync(empty));
+    }
+
+    private class ConcurrentGroupCollector : IProgress<DuplicateGuidGroup> {
+        public ConcurrentQueue<DuplicateGuidGroup> Items { get; } = new();
+        public void Report(DuplicateGuidGroup value) => Items.Enqueue(value);
+    }
+
+    [Fact]
+    public async Task Scan_ReportsGroupsIncrementally() {
+        // 每组分类完成即上报（组间并行，到达顺序不定），上报数量与最终结果一致
+        CreateAsset(_root, "Assets/a1.cs", "00000000000000000000000000000001", "same");
+        CreateAsset(_root, "Assets/a2.cs", "00000000000000000000000000000001", "same");
+        CreateAsset(_root, "Assets/b1.cs", "00000000000000000000000000000002", "v1");
+        CreateAsset(_root, "Assets/b2.cs", "00000000000000000000000000000002", "v2");
+
+        var collector = new ConcurrentGroupCollector();
+        var groups = await GuidDuplicateScanner.ScanAsync(_root, null, collector);
+
+        Assert.Equal(2, groups.Count);
+        Assert.Equal(2, collector.Items.Count);
+        var reportedGuids = collector.Items.Select(g => g.Guid).ToHashSet();
+        Assert.Equal(groups.Select(g => g.Guid).ToHashSet(), reportedGuids);
     }
 }

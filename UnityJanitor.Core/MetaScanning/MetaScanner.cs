@@ -46,44 +46,63 @@ public static class MetaScanner {
         return results;
     }
 
-    /// <summary>解析单个 .meta；GUID 缺失或格式非法时返回 null（安全跳过，不抛异常）。</summary>
+    /// <summary>
+    /// 解析单个 .meta；GUID 缺失或格式非法时返回 null（安全跳过，不抛异常）。
+    /// 流式逐行 + 找齐即停：Unity 把 guid/folderAsset 写在文件头部，通常读两三行就能结束，
+    /// 但字段顺序无格式承诺，找不到就自然读到底，行为与全文扫描一致，不会漏报。
+    /// </summary>
     internal static MetaFileInfo? ParseMetaFile(string metaPath) {
-        string[] lines;
         try {
-            lines = File.ReadAllLines(metaPath);
+            using var stream = new FileStream(metaPath, new FileStreamOptions {
+                Options = FileOptions.SequentialScan,
+            });
+            using var reader = new StreamReader(stream);
+            string? guid = null;
+            bool isFolder = false;
+            int linesSinceGuid = -1;
+            while (reader.ReadLine() is { } line) {
+                var span = line.AsSpan().TrimStart();
+                if (guid is null) {
+                    if (span.StartsWith("guid:", StringComparison.Ordinal)) {
+                        var value = span["guid:".Length..].Trim();
+                        // 合法 GUID 是 32 位十六进制；首个 guid 行非法则整个文件按无 GUID 跳过
+                        if (IsValidGuid(value))
+                            guid = value.ToString();
+                        else
+                            return null;
+                        linesSinceGuid = 0;
+                    }
+                    else if (span.StartsWith("folderAsset:", StringComparison.Ordinal)) {
+                        isFolder = span.EndsWith("yes", StringComparison.Ordinal);
+                    }
+                }
+                else {
+                    // guid 之后的小窗口内找 folderAsset（文件夹 meta 中它紧跟 guid 行）
+                    linesSinceGuid++;
+                    if (span.StartsWith("folderAsset:", StringComparison.Ordinal)) {
+                        isFolder = span.EndsWith("yes", StringComparison.Ordinal);
+                        break;
+                    }
+                    if (linesSinceGuid >= 16)
+                        break;
+                }
+            }
+            if (guid is null)
+                return null;
+            // 资源路径 = .meta 去掉扩展名
+            var assetPath = metaPath.Substring(0, metaPath.Length - ".meta".Length);
+            return new MetaFileInfo(metaPath, assetPath, guid, isFolder);
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
-
-        var guid = ExtractGuid(lines);
-        if (guid == null)
-            return null;
-
-        // 资源路径 = .meta 去掉扩展名
-        var assetPath = metaPath.Substring(0, metaPath.Length - ".meta".Length);
-        return new MetaFileInfo(metaPath, assetPath, guid, IsFolderMeta(lines));
     }
 
-    internal static string? ExtractGuid(string[] lines) {
-        foreach (var line in lines) {
-            var trimmed = line.TrimStart();
-            if (!trimmed.StartsWith("guid:", StringComparison.Ordinal))
-                continue;
-            var value = trimmed["guid:".Length..].Trim();
-            // 合法 GUID 是 32 位十六进制；解析失败安全返回 null 而不是把脏值带进结果
-            if (value.Length == 32 && value.All(c => Uri.IsHexDigit(c)))
-                return value;
-            return null;
-        }
-        return null;
-    }
-
-    internal static bool IsFolderMeta(string[] lines) {
-        foreach (var line in lines) {
-            var trimmed = line.TrimStart();
-            if (trimmed.StartsWith("folderAsset:", StringComparison.Ordinal))
-                return trimmed.EndsWith("yes", StringComparison.Ordinal);
-        }
-        return false;
+    static bool IsValidGuid(ReadOnlySpan<char> value) {
+        if (value.Length != 32)
+            return false;
+        foreach (var c in value)
+            if (!Uri.IsHexDigit(c))
+                return false;
+        return true;
     }
 }

@@ -39,9 +39,11 @@ public static class ProjectComparer {
         string projectRootB,
         IProgress<ScanProgress>? progress = null,
         CancellationToken ct = default) {
-        var metasA = await MetaScanner.ScanAsync(projectRootA, progress, ct).ConfigureAwait(false);
-        var metasB = await MetaScanner.ScanAsync(projectRootB, progress, ct).ConfigureAwait(false);
-        return await Task.Run(() => Compare(projectRootA, metasA, projectRootB, metasB, progress, ct), ct)
+        // 两工程扫描互不依赖，重叠执行（任务内部各自 Task.Run）
+        var taskA = MetaScanner.ScanAsync(projectRootA, progress, ct);
+        var taskB = MetaScanner.ScanAsync(projectRootB, progress, ct);
+        await Task.WhenAll(taskA, taskB).ConfigureAwait(false);
+        return await Task.Run(() => Compare(projectRootA, taskA.Result, projectRootB, taskB.Result, progress, ct), ct)
             .ConfigureAwait(false);
     }
 
@@ -61,48 +63,54 @@ public static class ProjectComparer {
         var allGuids = byGuidA.Keys.Union(byGuidB.Keys, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var entries = new List<ProjectDiffEntry>();
+        var entries = new ProjectDiffEntry?[allGuids.Count];
         int identical = 0;
+        int done = 0;
 
-        for (int index = 0; index < allGuids.Count; index++) {
-            ct.ThrowIfCancellationRequested();
-            var guid = allGuids[index];
-            if (index % 16 == 0)
-                progress?.Report(new ScanProgress($"正在对比内容（{index}/{allGuids.Count}）", entries.Count));
-
+        // 各 GUID 的对比互不依赖，按核数有界并行；哈希在桶比较内部按需进行
+        Parallel.For(0, allGuids.Count, new ParallelOptions {
+            MaxDegreeOfParallelism = Environment.ProcessorCount,
+            CancellationToken = ct,
+        }, i => {
+            var guid = allGuids[i];
             var listA = byGuidA.GetValueOrDefault(guid);
             var listB = byGuidB.GetValueOrDefault(guid);
             if (listB == null) {
-                entries.Add(new ProjectDiffEntry(ProjectDiffStatus.OnlyInA, guid,
-                    RelativePaths(rootA, listA!), [], null, TotalSize(listA!), 0));
-                continue;
+                entries[i] = new ProjectDiffEntry(ProjectDiffStatus.OnlyInA, guid,
+                    RelativePaths(rootA, listA!), [], null, TotalSize(listA!), 0);
             }
-            if (listA == null) {
-                entries.Add(new ProjectDiffEntry(ProjectDiffStatus.OnlyInB, guid,
-                    [], RelativePaths(rootB, listB), null, 0, TotalSize(listB)));
-                continue;
-            }
-
-            var relA = RelativePaths(rootA, listA);
-            var relB = RelativePaths(rootB, listB);
-            bool samePaths = relA.SequenceEqual(relB, StringComparer.OrdinalIgnoreCase);
-            bool contentEqual = ContentSetsEqual(listA, listB, ct);
-
-            if (!samePaths) {
-                entries.Add(new ProjectDiffEntry(ProjectDiffStatus.Moved, guid, relA, relB,
-                    contentEqual, TotalSize(listA), TotalSize(listB)));
-            }
-            else if (!contentEqual) {
-                entries.Add(new ProjectDiffEntry(ProjectDiffStatus.Changed, guid, relA, relB,
-                    false, TotalSize(listA), TotalSize(listB)));
+            else if (listA == null) {
+                entries[i] = new ProjectDiffEntry(ProjectDiffStatus.OnlyInB, guid,
+                    [], RelativePaths(rootB, listB), null, 0, TotalSize(listB));
             }
             else {
-                identical++;
+                var relA = RelativePaths(rootA, listA);
+                var relB = RelativePaths(rootB, listB);
+                bool samePaths = relA.SequenceEqual(relB, StringComparer.OrdinalIgnoreCase);
+                bool contentEqual = ContentSetsEqual(listA, listB, ct);
+
+                if (!samePaths) {
+                    entries[i] = new ProjectDiffEntry(ProjectDiffStatus.Moved, guid, relA, relB,
+                        contentEqual, TotalSize(listA), TotalSize(listB));
+                }
+                else if (!contentEqual) {
+                    entries[i] = new ProjectDiffEntry(ProjectDiffStatus.Changed, guid, relA, relB,
+                        false, TotalSize(listA), TotalSize(listB));
+                }
+                else {
+                    Interlocked.Increment(ref identical);
+                }
             }
-        }
+            // done 只用于进度展示
+            int doneNow = Interlocked.Increment(ref done);
+            if (doneNow % 32 == 1 || doneNow == allGuids.Count)
+                progress?.Report(new ScanProgress($"正在对比内容（{doneNow}/{allGuids.Count}）", doneNow));
+        });
+        ct.ThrowIfCancellationRequested();
 
         // 需要处理/关注的差异排前面
         var sorted = entries
+            .OfType<ProjectDiffEntry>()
             .OrderBy(e => e.Status switch {
                 ProjectDiffStatus.Changed => 0,
                 ProjectDiffStatus.Moved => 1,
@@ -126,34 +134,47 @@ public static class ProjectComparer {
     /// <summary>
     /// 比较两边内容指纹的有序多重集。不按路径配对——路径不同（Moved）恰恰是要比对内容的场景，
     /// 同路径场景下多重集比较与逐对比较等价。文件夹视为无内容，缺失视为不等。
+    /// 先按 (IsFolder, Exists, Size) 分桶：桶计数不同直接不等，免去整文件哈希；
+    /// 只有大小相等、必须比内容的文件桶才逐个计算 MD5。
     /// </summary>
     static bool ContentSetsEqual(
         IReadOnlyList<MetaFileInfo> listA,
         IReadOnlyList<MetaFileInfo> listB,
         CancellationToken ct) {
-        var fpsA = listA.Select(m => ContentFingerprint(m, ct))
-            .OrderBy(f => f.Hash, StringComparer.Ordinal).ThenBy(f => f.Size).ToList();
-        var fpsB = listB.Select(m => ContentFingerprint(m, ct))
-            .OrderBy(f => f.Hash, StringComparer.Ordinal).ThenBy(f => f.Size).ToList();
-        if (fpsA.Count != fpsB.Count)
-            return false;
-        for (int i = 0; i < fpsA.Count; i++) {
-            var (folderA, existsA, sizeA, hashA) = fpsA[i];
-            var (folderB, existsB, sizeB, hashB) = fpsB[i];
-            if (folderA != folderB || existsA != existsB || sizeA != sizeB || hashA != hashB)
+        var bucketsA = listA.Select(CreateFingerprint).ToLookup(f => f.Key);
+        var bucketsB = listB.Select(CreateFingerprint).ToLookup(f => f.Key);
+        var keys = bucketsA.Select(g => g.Key)
+            .Union(bucketsB.Select(g => g.Key))
+            .ToList();
+        foreach (var key in keys) {
+            ct.ThrowIfCancellationRequested();
+            var groupA = bucketsA[key].ToList();
+            var groupB = bucketsB[key].ToList();
+            if (groupA.Count != groupB.Count)
+                return false;
+            if (key.IsFolder || !key.Exists)
+                continue;
+            // 大小相同的文件桶：MD5 多重集比较
+            var hashesA = groupA.Select(f => ComputeMd5(f.Meta.AssetPath))
+                .OrderBy(h => h, StringComparer.Ordinal).ToList();
+            var hashesB = groupB.Select(f => ComputeMd5(f.Meta.AssetPath))
+                .OrderBy(h => h, StringComparer.Ordinal).ToList();
+            if (!hashesA.SequenceEqual(hashesB))
                 return false;
         }
         return true;
     }
 
-    static (bool IsFolder, bool Exists, long Size, string Hash) ContentFingerprint(MetaFileInfo meta, CancellationToken ct) {
-        ct.ThrowIfCancellationRequested();
+    readonly record struct Fingerprint(bool IsFolder, bool Exists, long Size, MetaFileInfo Meta) {
+        public (bool IsFolder, bool Exists, long Size) Key => (IsFolder, Exists, Size);
+    }
+
+    static Fingerprint CreateFingerprint(MetaFileInfo meta) {
         if (meta.IsFolder)
-            return (true, Directory.Exists(meta.AssetPath), 0, "");
+            return new Fingerprint(true, Directory.Exists(meta.AssetPath), 0, meta);
         if (!File.Exists(meta.AssetPath))
-            return (false, false, 0, "");
-        long size = new FileInfo(meta.AssetPath).Length;
-        return (false, true, size, ComputeMd5(meta.AssetPath));
+            return new Fingerprint(false, false, 0, meta);
+        return new Fingerprint(false, true, new FileInfo(meta.AssetPath).Length, meta);
     }
 
     static string ComputeMd5(string path) {
