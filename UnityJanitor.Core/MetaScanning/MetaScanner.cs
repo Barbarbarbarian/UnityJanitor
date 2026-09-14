@@ -48,7 +48,7 @@ public static class MetaScanner {
                 ct.ThrowIfCancellationRequested();
                 visited++;
                 if (visited % 128 == 0)
-                    progress?.Report(new ScanProgress($"正在解析 {metaPath.FullName}", results.Count));
+                    progress?.Report(new ScanProgress($"已解析 {visited} 个 meta，当前：{metaPath.FullName}", results.Count));
 
                 var info = ParseMetaFile(metaPath.FullName);
                 if (info == null)

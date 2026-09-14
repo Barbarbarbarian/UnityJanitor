@@ -32,85 +32,87 @@ public sealed record ProjectDiffResult(
 /// <summary>
 /// 按 GUID 对比两个 Unity 工程的资源差异。
 /// 旧工具 UnityProjectDiff 的重写版：同工程内 GUID 重复不再抛异常（GroupBy 安全分组），而是作为多条路径参与对比。
+/// 流程：先扫完 A，随后流式扫描 B——B 的每个 meta 一解析到就与 A 比对，确认的差异立即经 entryProgress 上报，
+/// 不必等全工程扫完；"仅 A 有"依赖 B 的完整结果，在 B 扫描结束后一次性产出并包含在返回值中。
+/// 上报的条目是临时结论（同 GUID 更多成员到来时会被更新），以最终返回值为准。
 /// </summary>
 public static class ProjectComparer {
     public static async Task<ProjectDiffResult> DiffAsync(
         string projectRootA,
         string projectRootB,
         IProgress<ScanProgress>? progress = null,
+        IProgress<ProjectDiffEntry>? entryProgress = null,
         CancellationToken ct = default) {
-        // 两工程扫描互不依赖，重叠执行（任务内部各自 Task.Run）
-        var taskA = MetaScanner.ScanAsync(projectRootA, progress, ct);
-        var taskB = MetaScanner.ScanAsync(projectRootB, progress, ct);
-        await Task.WhenAll(taskA, taskB).ConfigureAwait(false);
-        return await Task.Run(() => Compare(projectRootA, taskA.Result, projectRootB, taskB.Result, progress, ct), ct)
+        var metasA = await MetaScanner.ScanAsync(projectRootA, progress, ct).ConfigureAwait(false);
+        return await Task.Run(() => CompareStreaming(projectRootA, metasA, projectRootB, progress, entryProgress, ct), ct)
             .ConfigureAwait(false);
     }
 
-    static ProjectDiffResult Compare(
+    static ProjectDiffResult CompareStreaming(
         string rootA,
         IReadOnlyList<MetaFileInfo> metasA,
         string rootB,
-        IReadOnlyList<MetaFileInfo> metasB,
         IProgress<ScanProgress>? progress,
+        IProgress<ProjectDiffEntry>? entryProgress,
         CancellationToken ct) {
-        // 用 GroupBy 而非 Dictionary.Add：同工程 GUID 重复正是要安全处理的场景
         var byGuidA = metasA.GroupBy(m => m.Guid, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
-        var byGuidB = metasB.GroupBy(m => m.Guid, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+        var byGuidB = new Dictionary<string, List<MetaFileInfo>>(StringComparer.OrdinalIgnoreCase);
+        var entries = new Dictionary<string, ProjectDiffEntry>(StringComparer.OrdinalIgnoreCase);
+        // A 侧文件会被同一 GUID 的多次到达反复比对，缓存哈希避免重复读盘
+        var hashCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        int reported = 0;
 
-        var allGuids = byGuidA.Keys.Union(byGuidB.Keys, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(g => g, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var entries = new ProjectDiffEntry?[allGuids.Count];
-        int identical = 0;
-        int done = 0;
+        void Emit(string guid, ProjectDiffEntry entry) {
+            entries[guid] = entry;
+            entryProgress?.Report(entry);
+            reported++;
+            if (reported % 16 == 1)
+                progress?.Report(new ScanProgress($"已发现 {reported} 条差异", reported));
+        }
 
-        // 各 GUID 的对比互不依赖，按核数有界并行；哈希在桶比较内部按需进行
-        Parallel.For(0, allGuids.Count, new ParallelOptions {
-            MaxDegreeOfParallelism = Environment.ProcessorCount,
-            CancellationToken = ct,
-        }, i => {
-            var guid = allGuids[i];
-            var listA = byGuidA.GetValueOrDefault(guid);
-            var listB = byGuidB.GetValueOrDefault(guid);
-            if (listB == null) {
-                entries[i] = new ProjectDiffEntry(ProjectDiffStatus.OnlyInA, guid,
-                    RelativePaths(rootA, listA!), [], null, TotalSize(listA!), 0);
-            }
-            else if (listA == null) {
-                entries[i] = new ProjectDiffEntry(ProjectDiffStatus.OnlyInB, guid,
-                    [], RelativePaths(rootB, listB), null, 0, TotalSize(listB));
-            }
-            else {
-                var relA = RelativePaths(rootA, listA);
-                var relB = RelativePaths(rootB, listB);
-                bool samePaths = relA.SequenceEqual(relB, StringComparer.OrdinalIgnoreCase);
-                bool contentEqual = ContentSetsEqual(listA, listB, ct);
+        MetaScanner.ScanCore(rootB, metaB => {
+            ct.ThrowIfCancellationRequested();
+            if (!byGuidB.TryGetValue(metaB.Guid, out var listB))
+                byGuidB[metaB.Guid] = listB = [metaB];
+            else
+                listB.Add(metaB);
 
-                if (!samePaths) {
-                    entries[i] = new ProjectDiffEntry(ProjectDiffStatus.Moved, guid, relA, relB,
-                        contentEqual, TotalSize(listA), TotalSize(listB));
-                }
-                else if (!contentEqual) {
-                    entries[i] = new ProjectDiffEntry(ProjectDiffStatus.Changed, guid, relA, relB,
-                        false, TotalSize(listA), TotalSize(listB));
-                }
-                else {
-                    Interlocked.Increment(ref identical);
-                }
+            var listA = byGuidA.GetValueOrDefault(metaB.Guid);
+            if (listA == null) {
+                // 仅 B 有：B 侧同 GUID 更多成员到来时整组更新再上报
+                Emit(metaB.Guid, new ProjectDiffEntry(ProjectDiffStatus.OnlyInB, metaB.Guid,
+                    [], RelativePaths(rootB, listB), null, 0, TotalSize(listB)));
+                return;
             }
-            // done 只用于进度展示
-            int doneNow = Interlocked.Increment(ref done);
-            if (doneNow % 32 == 1 || doneNow == allGuids.Count)
-                progress?.Report(new ScanProgress($"正在对比内容（{doneNow}/{allGuids.Count}）", doneNow));
-        });
-        ct.ThrowIfCancellationRequested();
+
+            var relA = RelativePaths(rootA, listA);
+            var relB = RelativePaths(rootB, listB);
+            bool samePaths = relA.SequenceEqual(relB, StringComparer.OrdinalIgnoreCase);
+            if (!samePaths) {
+                Emit(metaB.Guid, new ProjectDiffEntry(ProjectDiffStatus.Moved, metaB.Guid, relA, relB,
+                    ContentSetsEqual(listA, listB, hashCache, ct), TotalSize(listA), TotalSize(listB)));
+            }
+            else if (!ContentSetsEqual(listA, listB, hashCache, ct)) {
+                Emit(metaB.Guid, new ProjectDiffEntry(ProjectDiffStatus.Changed, metaB.Guid, relA, relB,
+                    false, TotalSize(listA), TotalSize(listB)));
+            }
+            // 路径与内容都一致：不产出差异条目（理论边缘：早期成员不一致后来变一致，由完成时的对账移除）
+        }, progress, ct);
+
+        // 仅 A 有：B 扫描结束后才能确定
+        foreach (var (guid, listA) in byGuidA) {
+            if (!byGuidB.ContainsKey(guid))
+                entries[guid] = new ProjectDiffEntry(ProjectDiffStatus.OnlyInA, guid,
+                    RelativePaths(rootA, listA), [], null, TotalSize(listA), 0);
+        }
+
+        int sharedCount = byGuidB.Keys.Count(byGuidA.ContainsKey);
+        int identical = sharedCount - entries.Values.Count(e =>
+            e.Status is ProjectDiffStatus.Moved or ProjectDiffStatus.Changed);
 
         // 需要处理/关注的差异排前面
-        var sorted = entries
-            .OfType<ProjectDiffEntry>()
+        var sorted = entries.Values
             .OrderBy(e => e.Status switch {
                 ProjectDiffStatus.Changed => 0,
                 ProjectDiffStatus.Moved => 1,
@@ -119,7 +121,7 @@ public static class ProjectComparer {
             })
             .ThenBy(e => e.Guid, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return new ProjectDiffResult(sorted, allGuids.Count, identical);
+        return new ProjectDiffResult(sorted, byGuidA.Count + byGuidB.Count - sharedCount, identical);
     }
 
     static List<string> RelativePaths(string root, IReadOnlyList<MetaFileInfo> metas) =>
@@ -135,11 +137,12 @@ public static class ProjectComparer {
     /// 比较两边内容指纹的有序多重集。不按路径配对——路径不同（Moved）恰恰是要比对内容的场景，
     /// 同路径场景下多重集比较与逐对比较等价。文件夹视为无内容，缺失视为不等。
     /// 先按 (IsFolder, Exists, Size) 分桶：桶计数不同直接不等，免去整文件哈希；
-    /// 只有大小相等、必须比内容的文件桶才逐个计算 MD5。
+    /// 只有大小相等、必须比内容的文件桶才计算 MD5（经 hashCache 去重，A 侧文件不重复读盘）。
     /// </summary>
     static bool ContentSetsEqual(
         IReadOnlyList<MetaFileInfo> listA,
         IReadOnlyList<MetaFileInfo> listB,
+        Dictionary<string, string> hashCache,
         CancellationToken ct) {
         var bucketsA = listA.Select(CreateFingerprint).ToLookup(f => f.Key);
         var bucketsB = listB.Select(CreateFingerprint).ToLookup(f => f.Key);
@@ -155,9 +158,9 @@ public static class ProjectComparer {
             if (key.IsFolder || !key.Exists)
                 continue;
             // 大小相同的文件桶：MD5 多重集比较
-            var hashesA = groupA.Select(f => ComputeMd5(f.Meta.AssetPath))
+            var hashesA = groupA.Select(f => HashOf(f.Meta.AssetPath, hashCache))
                 .OrderBy(h => h, StringComparer.Ordinal).ToList();
-            var hashesB = groupB.Select(f => ComputeMd5(f.Meta.AssetPath))
+            var hashesB = groupB.Select(f => HashOf(f.Meta.AssetPath, hashCache))
                 .OrderBy(h => h, StringComparer.Ordinal).ToList();
             if (!hashesA.SequenceEqual(hashesB))
                 return false;
@@ -175,6 +178,14 @@ public static class ProjectComparer {
         if (!File.Exists(meta.AssetPath))
             return new Fingerprint(false, false, 0, meta);
         return new Fingerprint(false, true, new FileInfo(meta.AssetPath).Length, meta);
+    }
+
+    static string HashOf(string path, Dictionary<string, string> hashCache) {
+        if (!hashCache.TryGetValue(path, out var hash)) {
+            hash = ComputeMd5(path);
+            hashCache[path] = hash;
+        }
+        return hash;
     }
 
     static string ComputeMd5(string path) {

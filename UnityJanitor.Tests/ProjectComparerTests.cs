@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using UnityJanitor.Core.MetaScanning;
 using Xunit;
 
@@ -112,5 +113,31 @@ public class ProjectComparerTests : IDisposable {
         Directory.CreateDirectory(notUnity);
         await Assert.ThrowsAsync<ArgumentException>(
             () => ProjectComparer.DiffAsync(notUnity, _projectA));
+    }
+
+    private class ConcurrentEntryCollector : IProgress<ProjectDiffEntry> {
+        public ConcurrentQueue<ProjectDiffEntry> Items { get; } = new();
+        public void Report(ProjectDiffEntry value) => Items.Enqueue(value);
+    }
+
+    [Fact]
+    public async Task Diff_ReportsEntriesIncrementally() {
+        // B 扫描过程中逐条上报确认的差异；"仅 A 有"要等 B 扫完才能判定，只出现在最终结果里
+        CreateAsset(_projectA, "Assets/shared.cs", "00000000000000000000000000000001", "v1");
+        CreateAsset(_projectA, "Assets/onlyA.cs", "00000000000000000000000000000002", "x");
+        CreateAsset(_projectB, "Assets/shared.cs", "00000000000000000000000000000001", "v2");
+        CreateAsset(_projectB, "Assets/onlyB.cs", "00000000000000000000000000000003", "y");
+
+        var collector = new ConcurrentEntryCollector();
+        var result = await ProjectComparer.DiffAsync(_projectA, _projectB, null, collector);
+
+        Assert.Equal(3, result.Entries.Count);
+        var reportedGuids = collector.Items.Select(e => e.Guid).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Changed（B 扫到 shared.cs 时）与 OnlyInB（B 扫到 onlyB.cs 时）会上报；OnlyInA 不会
+        Assert.Contains("00000000000000000000000000000001", reportedGuids);
+        Assert.Contains("00000000000000000000000000000003", reportedGuids);
+        Assert.DoesNotContain("00000000000000000000000000000002", reportedGuids);
+        // 最终结果包含全部三类
+        Assert.Equal(result.Entries.Select(e => e.Guid).ToHashSet(StringComparer.OrdinalIgnoreCase), reportedGuids.Append("00000000000000000000000000000002").ToHashSet(StringComparer.OrdinalIgnoreCase));
     }
 }

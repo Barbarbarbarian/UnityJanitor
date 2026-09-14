@@ -40,13 +40,41 @@ public partial class ProjectDiffViewModel : ViewModelBase {
         }
 
         IsScanning = true;
-        StatusText = "扫描中…";
+        StatusText = "扫描工程 A…";
         Entries.Clear();
-        var progress = new Progress<ScanProgress>(p => StatusText = p.Message);
+        var itemsByGuid = new Dictionary<string, ProjectDiffEntryItemViewModel>();
+        int arrived = 0;
+        // 扫描阶段的消息只在还没有结果出来时显示，避免覆盖实时计数
+        var phaseProgress = new Progress<ScanProgress>(p => {
+            if (arrived == 0)
+                StatusText = p.Message;
+        });
+        // B 扫描过程中每确认一条差异立即上列表；"仅 A 有"要等 B 扫完才能判定，完成时对账补齐
+        var entryProgress = new Progress<ProjectDiffEntry>(entry => {
+            var item = new ProjectDiffEntryItemViewModel(entry);
+            if (!itemsByGuid.TryAdd(entry.Guid, item))
+                Entries.Remove(itemsByGuid[entry.Guid]);
+            itemsByGuid[entry.Guid] = item;
+            InsertSorted(item);
+            arrived = Entries.Count;
+            StatusText = $"已发现 {arrived} 条差异（改动 {Count(ProjectDiffStatus.Changed)}、移动 {Count(ProjectDiffStatus.Moved)}、仅 B 有 {Count(ProjectDiffStatus.OnlyInB)}）";
+        });
         try {
-            var result = await ProjectComparer.DiffAsync(RootA, RootB, progress, ct);
-            foreach (var entry in result.Entries)
-                Entries.Add(new ProjectDiffEntryItemViewModel(entry));
+            var result = await ProjectComparer.DiffAsync(RootA, RootB, phaseProgress, entryProgress, ct);
+
+            // 对账：补齐"仅 A 有"等未流式上报的条目，刷新临时结论，移除最终判定为一致的条目
+            var finalByGuid = result.Entries.ToDictionary(e => e.Guid, StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in result.Entries) {
+                var item = new ProjectDiffEntryItemViewModel(entry);
+                if (itemsByGuid.TryGetValue(entry.Guid, out var existing))
+                    Entries.Remove(existing);
+                itemsByGuid[entry.Guid] = item;
+                InsertSorted(item);
+            }
+            foreach (var (guid, item) in itemsByGuid) {
+                if (!finalByGuid.ContainsKey(guid))
+                    Entries.Remove(item);
+            }
 
             int onlyA = result.Entries.Count(e => e.Status == ProjectDiffStatus.OnlyInA);
             int onlyB = result.Entries.Count(e => e.Status == ProjectDiffStatus.OnlyInB);
@@ -69,4 +97,28 @@ public partial class ProjectDiffViewModel : ViewModelBase {
             IsScanning = false;
         }
     }
+
+    int Count(ProjectDiffStatus status) =>
+        Entries.Count(e => e.Entry.Status == status);
+
+    /// <summary>按状态严重度插入（改动/移动/仅A/仅B），与引擎返回的排序一致；到达顺序不定，用插入排序维持列表有序。</summary>
+    void InsertSorted(ProjectDiffEntryItemViewModel item) {
+        int rank = RankOf(item.Entry.Status);
+        int lo = 0, hi = Entries.Count;
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            if (RankOf(Entries[mid].Entry.Status) <= rank)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        Entries.Insert(lo, item);
+    }
+
+    static int RankOf(ProjectDiffStatus status) => status switch {
+        ProjectDiffStatus.Changed => 0,
+        ProjectDiffStatus.Moved => 1,
+        ProjectDiffStatus.OnlyInA => 2,
+        _ => 3,
+    };
 }
