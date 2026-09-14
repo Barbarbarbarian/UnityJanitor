@@ -10,7 +10,7 @@ public class GuidGroupItemViewModel {
     public string StatusText { get; }
     public IBrush StatusBrush { get; }
     public string CountText { get; }
-    public IReadOnlyList<string> AssetLines { get; }
+    public IReadOnlyList<GuidAssetItemViewModel> Assets { get; }
 
     static readonly IBrush DangerBrush = new SolidColorBrush(Color.FromRgb(0xD1, 0x34, 0x38));
     static readonly IBrush WarnBrush = new SolidColorBrush(Color.FromRgb(0xB0, 0x6D, 0x00));
@@ -25,8 +25,6 @@ public class GuidGroupItemViewModel {
             _ => ("内容一致", NeutralBrush),
         };
         CountText = $"{group.Assets.Count} 个资源";
-        AssetLines = group.Assets
-            .Select(a => a.Exists ? a.AssetPath : $"{a.AssetPath}（文件缺失）")
-            .ToList();
+        Assets = group.Assets.Select(a => new GuidAssetItemViewModel(a)).ToList();
     }
 }

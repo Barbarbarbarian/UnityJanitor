@@ -43,11 +43,36 @@
                             <TextBlock Text="{Binding CountText}" VerticalAlignment="Center" Opacity="0.7"
                                        FontSize="12" />
                         </StackPanel>
-                        <ItemsControl ItemsSource="{Binding AssetLines}" Margin="14,0,0,0">
+                        <ItemsControl ItemsSource="{Binding Assets}" Margin="14,0,0,0">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" FontSize="12" Opacity="0.75"
-                                               TextTrimming="CharacterEllipsis" Margin="0,1" />
+                                <DataTemplate x:DataType="pages:GuidAssetItemViewModel">
+                                    <StackPanel Margin="0,2" Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="{Binding DisplayText}"
+                                                       FontSize="12" Opacity="0.75" VerticalAlignment="Center"
+                                                       Margin="0,0,8,0" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                <Button Content="打开文件" Command="{Binding OpenFileCommand}"
+                                                        IsEnabled="{Binding CanOpenFile}"
+                                                        Padding="8,2" FontSize="11" />
+                                                <Button Content="打开目录" Command="{Binding OpenFolderCommand}"
+                                                        Padding="8,2" FontSize="11" />
+                                                <Button Content="预览" Command="{Binding TogglePreviewCommand}"
+                                                        IsVisible="{Binding IsPreviewable}"
+                                                        Padding="8,2" FontSize="11" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <StackPanel IsVisible="{Binding IsPreviewOpen}" Margin="10,0,0,4">
+                                            <Image Source="{Binding PreviewImage}" MaxHeight="200" MaxWidth="400"
+                                                   Stretch="Uniform" HorizontalAlignment="Left" />
+                                            <Border IsVisible="{Binding PreviewText, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                    Background="#11808080" CornerRadius="3" Padding="8" Margin="0,2,0,0"
+                                                    HorizontalAlignment="Left" MaxWidth="700">
+                                                <TextBlock Text="{Binding PreviewText}" FontFamily="Consolas"
+                                                           FontSize="11" TextWrapping="Wrap" />
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
