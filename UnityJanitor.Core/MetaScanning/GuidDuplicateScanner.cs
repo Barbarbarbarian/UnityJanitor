@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 
 namespace UnityJanitor.Core.MetaScanning;
@@ -33,7 +32,8 @@ public sealed record DuplicateGuidGroup(
 /// <summary>
 /// 扫描 Unity 工程内被多个资源共享的 GUID 并按组分类。
 /// 旧工具 MetaDuplicateGuidScanner 的重写版：同路径/解析失败等情况安全处理，不再抛异常中断。
-/// 组间互不依赖，按核数有界并行校验；每分类完成一组立即经 groupProgress 上报，供 UI 增量显示。
+/// 分类内联在扫描过程中：某 GUID 的第二个 meta 一解析到就建组上报（第 3 个及更多成员到来时整组更新再上报），
+/// 不必等全工程扫完——这才是对 UI 真正的增量。
 /// </summary>
 public static class GuidDuplicateScanner {
     public static async Task<IReadOnlyList<DuplicateGuidGroup>> ScanAsync(
@@ -41,46 +41,33 @@ public static class GuidDuplicateScanner {
         IProgress<ScanProgress>? progress = null,
         IProgress<DuplicateGuidGroup>? groupProgress = null,
         CancellationToken ct = default) {
-        var metas = await MetaScanner.ScanAsync(projectRoot, progress, ct).ConfigureAwait(false);
-        return await Task.Run(() => Classify(metas, progress, groupProgress, ct), ct).ConfigureAwait(false);
+        if (!Directory.Exists(projectRoot))
+            throw new DirectoryNotFoundException($"目录不存在: {projectRoot}");
+        return await Task.Run(() => ScanStreaming(projectRoot, progress, groupProgress, ct), ct).ConfigureAwait(false);
     }
 
-    static IReadOnlyList<DuplicateGuidGroup> Classify(
-        IReadOnlyList<MetaFileInfo> metas,
+    static IReadOnlyList<DuplicateGuidGroup> ScanStreaming(
+        string projectRoot,
         IProgress<ScanProgress>? progress,
         IProgress<DuplicateGuidGroup>? groupProgress,
         CancellationToken ct) {
-        // 按 GUID 分组用 GroupBy 而非 Dictionary.Add：GUID 重复正是要检测的对象，不能抛异常
-        var duplicates = metas
-            .GroupBy(m => m.Guid, StringComparer.OrdinalIgnoreCase)
-            .Where(g => g.Count() > 1)
-            .ToList();
+        var byGuid = new Dictionary<string, List<MetaFileInfo>>(StringComparer.OrdinalIgnoreCase);
+        var groups = new Dictionary<string, DuplicateGuidGroup>(StringComparer.OrdinalIgnoreCase);
 
-        var results = new DuplicateGuidGroup?[duplicates.Count];
-        int done = 0;
-        Parallel.For(0, duplicates.Count, new ParallelOptions {
-            MaxDegreeOfParallelism = Environment.ProcessorCount,
-            CancellationToken = ct,
-        }, i => {
-            var group = duplicates[i];
-            var assets = group
-                .Select(BuildAssetInfo)
-                .OrderBy(a => a.AssetPath, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            var status = ClassifyGroup(assets, ct);
-            var result = new DuplicateGuidGroup(group.Key, status, assets);
-            results[i] = result;
-            groupProgress?.Report(result);
-            // 多线程下 done 只用于进度展示，Interlocked 保证计数与上报不撕烈
-            int doneNow = Interlocked.Increment(ref done);
-            if (doneNow % 8 == 1 || doneNow == duplicates.Count)
-                progress?.Report(new ScanProgress($"正在校验内容（{doneNow}/{duplicates.Count} 组）", doneNow));
-        });
-        ct.ThrowIfCancellationRequested();
+        MetaScanner.ScanCore(projectRoot, meta => {
+            if (!byGuid.TryGetValue(meta.Guid, out var list)) {
+                byGuid[meta.Guid] = [meta];
+                return;
+            }
+            list.Add(meta);
+            // 第二个成员到来即建组；之后每多一个成员整组重算再上报
+            var group = BuildGroup(meta.Guid, list, ct);
+            groups[meta.Guid] = group;
+            groupProgress?.Report(group);
+        }, progress, ct);
 
         // 危险/异常的组排前面，方便优先处理
-        return results
-            .OfType<DuplicateGuidGroup>()
+        return groups.Values
             .OrderBy(r => r.Status switch {
                 DuplicateGuidStatus.Different => 0,
                 DuplicateGuidStatus.MissingFile => 1,
@@ -89,6 +76,14 @@ public static class GuidDuplicateScanner {
             })
             .ThenBy(r => r.Guid, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    static DuplicateGuidGroup BuildGroup(string guid, List<MetaFileInfo> metas, CancellationToken ct) {
+        var assets = metas
+            .Select(BuildAssetInfo)
+            .OrderBy(a => a.AssetPath, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return new DuplicateGuidGroup(guid, ClassifyGroup(assets, ct), assets);
     }
 
     static GuidAssetInfo BuildAssetInfo(MetaFileInfo meta) {

@@ -35,33 +35,44 @@ public partial class GuidScanViewModel : ViewModelBase {
         IsScanning = true;
         StatusText = "扫描中…";
         Entries.Clear();
+        var itemsByGuid = new Dictionary<string, GuidGroupItemViewModel>();
         int arrived = 0;
-        int different = 0, missing = 0, folders = 0, identical = 0;
         // 解析阶段的进度消息只在还没有结果出来时显示，避免覆盖实时计数
         var phaseProgress = new Progress<ScanProgress>(p => {
             if (arrived == 0)
                 StatusText = p.Message;
         });
-        // 每分类完成一组立即上列表，不等全部扫完
+        // 每分类完成一组立即上列表，不等全部扫完；同 GUID 再次上报（更多成员加入）时替换旧条目
         var groupProgress = new Progress<DuplicateGuidGroup>(group => {
-            arrived++;
-            switch (group.Status) {
-                case DuplicateGuidStatus.Different: different++; break;
-                case DuplicateGuidStatus.MissingFile: missing++; break;
-                case DuplicateGuidStatus.Folder: folders++; break;
-                default: identical++; break;
+            if (itemsByGuid.TryGetValue(group.Guid, out var existing)) {
+                Entries.Remove(existing);
             }
-            InsertSorted(new GuidGroupItemViewModel(group));
+            else {
+                arrived++;
+            }
+            var item = new GuidGroupItemViewModel(group);
+            itemsByGuid[group.Guid] = item;
+            InsertSorted(item);
+
+            int different = 0, missing = 0, folders = 0, identical = 0;
+            foreach (var entry in Entries) {
+                switch (entry.Group.Status) {
+                    case DuplicateGuidStatus.Different: different++; break;
+                    case DuplicateGuidStatus.MissingFile: missing++; break;
+                    case DuplicateGuidStatus.Folder: folders++; break;
+                    default: identical++; break;
+                }
+            }
             StatusText =
                 $"已发现 {arrived} 组重复：内容不一致 {different}、文件缺失 {missing}、重复文件夹 {folders}、内容一致 {identical}";
         });
         try {
             var groups = await GuidDuplicateScanner.ScanAsync(RootDirectory, phaseProgress, groupProgress, ct);
 
-            different = groups.Count(g => g.Status == DuplicateGuidStatus.Different);
-            missing = groups.Count(g => g.Status == DuplicateGuidStatus.MissingFile);
-            folders = groups.Count(g => g.Status == DuplicateGuidStatus.Folder);
-            identical = groups.Count(g => g.Status == DuplicateGuidStatus.Identical);
+            int different = groups.Count(g => g.Status == DuplicateGuidStatus.Different);
+            int missing = groups.Count(g => g.Status == DuplicateGuidStatus.MissingFile);
+            int folders = groups.Count(g => g.Status == DuplicateGuidStatus.Folder);
+            int identical = groups.Count(g => g.Status == DuplicateGuidStatus.Identical);
             StatusText = groups.Count == 0
                 ? "未发现重复 GUID。"
                 : $"发现 {groups.Count} 组重复 GUID：内容不一致 {different}、文件缺失 {missing}、重复文件夹 {folders}、内容一致 {identical}。";

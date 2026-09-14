@@ -17,11 +17,23 @@ public static class MetaScanner {
         var assets = Path.Combine(projectRoot, "Assets");
         if (!Directory.Exists(assets))
             throw new ArgumentException($"不是 Unity 工程（缺少 Assets 目录）: {projectRoot}");
-        return await Task.Run(() => Scan(projectRoot, progress, ct), ct).ConfigureAwait(false);
+        return await Task.Run(() => ScanCore(projectRoot, onMeta: null, progress, ct), ct).ConfigureAwait(false);
     }
 
-    static IReadOnlyList<MetaFileInfo> Scan(string projectRoot, IProgress<ScanProgress>? progress, CancellationToken ct) {
+    /// <summary>
+    /// 流式扫描：每个解析成功的 meta 立即经 onMeta 回调交付（此时返回值不聚合，避免双份内存）。
+    /// GUID 重复扫描靠它实现"扫到第二个同 GUID 立即出组"；工程对比仍走 ScanAsync 拿全量列表。
+    /// </summary>
+    internal static List<MetaFileInfo> ScanCore(
+        string projectRoot,
+        Action<MetaFileInfo>? onMeta,
+        IProgress<ScanProgress>? progress,
+        CancellationToken ct) {
+        var assets = Path.Combine(projectRoot, "Assets");
+        if (!Directory.Exists(assets))
+            throw new ArgumentException($"不是 Unity 工程（缺少 Assets 目录）: {projectRoot}");
         var results = new List<MetaFileInfo>();
+        bool collect = onMeta == null;
         var roots = new List<string> { Path.Combine(projectRoot, "Assets") };
         var packages = Path.Combine(projectRoot, "Packages");
         if (Directory.Exists(packages))
@@ -39,8 +51,11 @@ public static class MetaScanner {
                     progress?.Report(new ScanProgress($"正在解析 {metaPath.FullName}", results.Count));
 
                 var info = ParseMetaFile(metaPath.FullName);
-                if (info != null)
+                if (info == null)
+                    continue;
+                if (collect)
                     results.Add(info);
+                onMeta?.Invoke(info);
             }
         }
         return results;

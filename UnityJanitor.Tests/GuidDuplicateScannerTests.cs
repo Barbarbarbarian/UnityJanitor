@@ -134,7 +134,7 @@ public class GuidDuplicateScannerTests : IDisposable {
 
     [Fact]
     public async Task Scan_ReportsGroupsIncrementally() {
-        // 每组分类完成即上报（组间并行，到达顺序不定），上报数量与最终结果一致
+        // 每组分类完成即上报，上报数量与最终结果一致
         CreateAsset(_root, "Assets/a1.cs", "00000000000000000000000000000001", "same");
         CreateAsset(_root, "Assets/a2.cs", "00000000000000000000000000000001", "same");
         CreateAsset(_root, "Assets/b1.cs", "00000000000000000000000000000002", "v1");
@@ -147,5 +147,23 @@ public class GuidDuplicateScannerTests : IDisposable {
         Assert.Equal(2, collector.Items.Count);
         var reportedGuids = collector.Items.Select(g => g.Guid).ToHashSet();
         Assert.Equal(groups.Select(g => g.Guid).ToHashSet(), reportedGuids);
+    }
+
+    [Fact]
+    public async Task Scan_ThreeMembers_ReportsUpdatedGroupPerArrival() {
+        // 3 个同 GUID 资源：第 2 个成员到来上报一次（2 项），第 3 个到来整组更新再上报（3 项）
+        CreateAsset(_root, "Assets/m1.cs", "00000000000000000000000000000003", "same");
+        CreateAsset(_root, "Assets/m2.cs", "00000000000000000000000000000003", "same");
+        CreateAsset(_root, "Assets/m3.cs", "00000000000000000000000000000003", "same");
+
+        var collector = new ConcurrentGroupCollector();
+        var groups = await GuidDuplicateScanner.ScanAsync(_root, null, collector);
+
+        var group = Assert.Single(groups);
+        Assert.Equal(3, group.Assets.Count);
+        Assert.Equal(DuplicateGuidStatus.Identical, group.Status);
+        Assert.Equal(2, collector.Items.Count);
+        Assert.Equal(2, collector.Items.First().Assets.Count);
+        Assert.Equal(3, collector.Items.Last().Assets.Count);
     }
 }
