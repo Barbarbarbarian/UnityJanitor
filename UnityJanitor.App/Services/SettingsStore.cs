@@ -14,7 +14,8 @@ public sealed record UiSettings(
     int BuildDepth = 3,
     string GuidRoot = "",
     string DiffRootA = "",
-    string DiffRootB = "");
+    string DiffRootB = "",
+    string LinkerRoot = "");
 
 public static class SettingsStore {
     static string FilePath => Path.Combine(

@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+             x:Class="UnityJanitor.App.Views.Pages.DuplicateLinkPage"
+             x:DataType="pages:DuplicateLinkViewModel">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="4">
+
+        <!-- 参数区 -->
+        <StackPanel Grid.Row="0" Spacing="10" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0" Text="根目录：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding RootDirectory, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="要扫描重复文件的目录（需在 NTFS 分区上）" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button Content="浏览…" Click="OnBrowseClick" />
+                    <Button Content="扫描" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsBusy}" />
+                    <Button Content="取消" Command="{Binding ScanCancelCommand}" IsVisible="{Binding IsScanning}" />
+                    <Button Content="取消链接" Command="{Binding ConfirmLinkCancelCommand}" IsVisible="{Binding IsLinking}" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="自动排除 .svn、.git、Library、Temp、obj、bin、Logs、UserSettings 目录；大小→哈希两阶段扫描，大小唯一的文件不读内容。本页仅分析，扫描不修改任何文件。"
+                       FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 进度与状态 -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="4" />
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 结果列表 -->
+        <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+                <Button Content="全部勾选" Command="{Binding SelectAllCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="清空勾选" Command="{Binding ClearSelectionCommand}" IsEnabled="{Binding !IsBusy}" />
+                <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center" Opacity="0.75" />
+            </StackPanel>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Entries}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="pages:DuplicateGroupItemViewModel">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6">
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"
+                                      IsEnabled="{Binding !$parent[ListBox].((pages:DuplicateLinkViewModel)DataContext).IsBusy}" />
+                            <StackPanel Spacing="2">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="{Binding SavableText}" FontWeight="SemiBold" MinWidth="90" />
+                                    <TextBlock Text="{Binding CountText}" VerticalAlignment="Center" FontSize="12"
+                                               Opacity="0.7" />
+                                    <TextBlock Text="{Binding HashText}" FontFamily="Consolas" FontSize="11"
+                                               VerticalAlignment="Center" Opacity="0.5" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding PathLines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontSize="12" Opacity="0.75"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,1" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+
+        <!-- 链接操作区 -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16" Margin="0,10,0,0">
+            <Button Content="链接已勾选…" Command="{Binding RequestLinkCommand}" IsEnabled="{Binding !IsBusy}" />
+        </StackPanel>
+
+        <!-- 链接确认横幅 -->
+        <Border Grid.Row="4" IsVisible="{Binding IsConfirmingLink}"
+                Background="#22D13438" BorderBrush="#D13438" BorderThickness="1"
+                CornerRadius="4" Padding="12" Margin="0,10,0,0">
+            <StackPanel Spacing="10">
+                <TextBlock Text="{Binding SelectionSummary}" FontWeight="SemiBold" />
+                <TextBlock Text="即将把勾选组中除保留文件外的重复文件替换为硬链接（每组保留路径最靠前的一个）。硬链接共享同一份数据：之后修改任何一个副本，所有副本都会同步变化。替换失败会自动还原原文件。确定继续吗？"
+                           TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="确认链接" Command="{Binding ConfirmLinkCommand}" />
+                    <Button Content="取消" Command="{Binding CancelLinkCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

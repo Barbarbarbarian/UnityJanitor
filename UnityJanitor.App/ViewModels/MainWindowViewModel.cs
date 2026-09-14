@@ -19,9 +19,7 @@ public partial class MainWindowViewModel : ViewModelBase {
             new("打包目录扫描", new BuildScanViewModel(settings)),
             new("GUID 重复扫描", new GuidScanViewModel(settings)),
             new("工程对比", new ProjectDiffViewModel(settings)),
-            new("重复文件 → 硬链接", new PlaceholderPageViewModel(
-                "重复文件 → 硬链接",
-                "此功能将在阶段三提供：查找内容重复的文件并转换为 NTFS 硬链接以释放磁盘空间。")),
+            new("重复文件 → 硬链接", new DuplicateLinkViewModel(settings)),
         };
         CurrentNavItem = NavItems[0];
     }
@@ -32,6 +30,7 @@ public partial class MainWindowViewModel : ViewModelBase {
         var build = NavItems.Select(i => i.Page).OfType<BuildScanViewModel>().FirstOrDefault();
         var guid = NavItems.Select(i => i.Page).OfType<GuidScanViewModel>().FirstOrDefault();
         var diff = NavItems.Select(i => i.Page).OfType<ProjectDiffViewModel>().FirstOrDefault();
+        var linker = NavItems.Select(i => i.Page).OfType<DuplicateLinkViewModel>().FirstOrDefault();
         return new UiSettings {
             LibraryRoot = library?.RootDirectory ?? "",
             LibraryDepth = library?.Depth ?? 3,
@@ -44,6 +43,7 @@ public partial class MainWindowViewModel : ViewModelBase {
             GuidRoot = guid?.RootDirectory ?? "",
             DiffRootA = diff?.RootA ?? "",
             DiffRootB = diff?.RootB ?? "",
+            LinkerRoot = linker?.RootDirectory ?? "",
         };
     }
 

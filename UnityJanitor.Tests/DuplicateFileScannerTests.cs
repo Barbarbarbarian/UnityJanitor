@@ -1,0 +1,97 @@
+using UnityJanitor.Core.DuplicateLinking;
+using Xunit;
+
+namespace UnityJanitor.Tests;
+
+public class DuplicateFileScannerTests : IDisposable {
+    readonly string _root;
+
+    public DuplicateFileScannerTests() {
+        _root = Path.Combine(Path.GetTempPath(), "UnityJanitorDupTests_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_root);
+    }
+
+    public void Dispose() {
+        try { Directory.Delete(_root, true); } catch { /* 忽略清理失败 */ }
+    }
+
+    static void WriteFile(string root, string relativePath, string content) {
+        var path = Path.Combine(root, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+    }
+
+    [Fact]
+    public async Task Scan_FindsDuplicateFilesByContent() {
+        WriteFile(_root, "a.txt", "same content");
+        WriteFile(_root, "sub/b.txt", "same content");
+        WriteFile(_root, "c.txt", "unique");
+
+        var result = await DuplicateFileScanner.ScanAsync(_root);
+
+        var group = Assert.Single(result.Groups);
+        Assert.Equal(2, group.Paths.Count);
+        Assert.All(group.Paths, p => Assert.True(File.Exists(p)));
+        Assert.Equal(3, result.FilesScanned); // 阶段一会枚举全部文件（含内容唯一的），去重在分组时发生
+        Assert.Equal("same content".Length, result.SavableBytes);
+    }
+
+    [Fact]
+    public async Task Scan_SameSizeDifferentContent_NotGrouped() {
+        // 大小→哈希两阶段的关键场景：大小相同但内容不同，绝不能误判为重复
+        WriteFile(_root, "x.bin", "AAAA");
+        WriteFile(_root, "y.bin", "BBBB");
+
+        var result = await DuplicateFileScanner.ScanAsync(_root);
+
+        Assert.Empty(result.Groups);
+        Assert.Equal(0, result.SavableBytes);
+    }
+
+    [Fact]
+    public async Task Scan_ExcludedDirectories_Pruned() {
+        WriteFile(_root, "keep/a.dat", "dup-data");
+        WriteFile(_root, "keep/a copy.dat", "dup-data");
+        WriteFile(_root, "bin/b.dat", "dup-data");
+        WriteFile(_root, "bin/b copy.dat", "dup-data");
+
+        var result = await DuplicateFileScanner.ScanAsync(_root);
+
+        var group = Assert.Single(result.Groups);
+        Assert.All(group.Paths, p => Assert.StartsWith(Path.Combine(_root, "keep"), p));
+        Assert.DoesNotContain(group.Paths, p => p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+    }
+
+    [Fact]
+    public async Task Scan_ZeroByteFiles_NotGrouped() {
+        // 0 字节文件无空间可省且链接无意义，不参与分组
+        WriteFile(_root, "e1.dat", "");
+        WriteFile(_root, "e2.dat", "");
+
+        var result = await DuplicateFileScanner.ScanAsync(_root);
+
+        Assert.Empty(result.Groups);
+    }
+
+    [Fact]
+    public async Task Scan_GroupsSortedBySavableBytesDescending() {
+        var big = new string('B', 3000);
+        WriteFile(_root, "big1.dat", big);
+        WriteFile(_root, "big2.dat", big);
+        WriteFile(_root, "small1.dat", "s");
+        WriteFile(_root, "small2.dat", "s");
+
+        var result = await DuplicateFileScanner.ScanAsync(_root);
+
+        Assert.Equal(2, result.Groups.Count);
+        Assert.True(result.Groups[0].FileSize > result.Groups[1].FileSize);
+        Assert.Equal(3000 + 1, result.SavableBytes);
+    }
+
+    [Fact]
+    public async Task Scan_MissingRoot_Throws() {
+        var missing = Path.Combine(_root, "Nope");
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(
+            () => DuplicateFileScanner.ScanAsync(missing));
+    }
+}

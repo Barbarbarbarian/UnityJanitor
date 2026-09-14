@@ -37,6 +37,10 @@
                               DataType="{x:Type pages:ProjectDiffViewModel}">
                     <pageViews:ProjectDiffPage />
                 </DataTemplate>
+                <DataTemplate x:DataType="pages:DuplicateLinkViewModel"
+                              DataType="{x:Type pages:DuplicateLinkViewModel}">
+                    <pageViews:DuplicateLinkPage />
+                </DataTemplate>
                 <DataTemplate x:DataType="pages:PlaceholderPageViewModel"
                               DataType="{x:Type pages:PlaceholderPageViewModel}">
                     <pageViews:PlaceholderPage />
