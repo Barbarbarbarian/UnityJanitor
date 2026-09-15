@@ -18,6 +18,8 @@ public static class HardLinker {
         return await Task.Run(() => Link(groups, progress, ct), ct).ConfigureAwait(false);
     }
 
+    private static readonly HashSet<string> LinkCapableFileSystems = new(StringComparer.OrdinalIgnoreCase) { "NTFS", "ReFS" };
+
     static IReadOnlyList<HardLinkResult> Link(
         IReadOnlyList<DuplicateFileGroup> groups,
         IProgress<DeleteProgress>? progress,
@@ -29,11 +31,13 @@ public static class HardLinker {
         if (pairs.Count == 0)
             return [];
 
-        // NTFS 预检：任一保留文件所在盘非 NTFS 直接整体中止（硬链接在 FAT/exFAT 上不存在）
+        // 卷能力预检：硬链接在 NTFS 与 ReFS（含 Dev Drive）上受支持；FAT/exFAT 等整体中止，
+        // 免得用户选错盘后逐文件失败一轮。SMB 共享的 DriveFormat 反映服务端卷格式。
         foreach (var drive in pairs.Select(p => Path.GetPathRoot(p.Keeper)).Distinct(StringComparer.OrdinalIgnoreCase)) {
             var info = new DriveInfo(drive!);
-            if (!info.IsReady || !string.Equals(info.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"磁盘 {drive} 不是 NTFS 格式（或未就绪），无法建立硬链接。");
+            if (!info.IsReady || !LinkCapableFileSystems.Contains(info.DriveFormat))
+                throw new InvalidOperationException(
+                    $"磁盘 {drive} 是 {info.DriveFormat} 格式，不支持硬链接（支持 NTFS/ReFS），无法执行。");
         }
 
         var results = new List<HardLinkResult>(pairs.Count);
