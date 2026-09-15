@@ -50,6 +50,7 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
         IsScanning = true;
         StatusText = "扫描中…";
         Entries.Clear();
+        UpdateSelectionSummary(); // 清空列表后立即刷新，避免上一轮的勾选统计残留整个扫描期
         var itemsByHash = new Dictionary<string, DuplicateGroupItemViewModel>(StringComparer.OrdinalIgnoreCase);
         // 扫描阶段的消息只在还没有结果出来时显示，避免覆盖实时计数
         var phaseProgress = new Progress<ScanProgress>(p => {
