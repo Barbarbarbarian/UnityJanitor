@@ -61,14 +61,14 @@ public static class LibraryCleaner {
     }
 
     static ProjectCleanEntry Analyze(string projectPath, string libraryPath, LibraryCleanOptions options, CancellationToken ct) {
-        long librarySize = Filesystem.GetDirectorySize(libraryPath);
+        long librarySize = Filesystem.GetDirectorySize(libraryPath, ct);
         var extras = new List<ExtraFolderInfo>(4);
         foreach (var kind in options.EnabledExtras) {
             ct.ThrowIfCancellationRequested();
             var path = Path.Combine(projectPath, LibraryCleanOptions.GetFolderName(kind));
             if (!Directory.Exists(path))
                 continue;
-            long size = Filesystem.GetDirectorySize(path);
+            long size = Filesystem.GetDirectorySize(path, ct);
             if (size <= 0)
                 continue;
             extras.Add(new ExtraFolderInfo(kind, path, size));

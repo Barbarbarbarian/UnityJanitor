@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
 
 namespace UnityJanitor.Core.DuplicateLinking;
 
@@ -46,7 +45,7 @@ public static class DuplicateFileScanner {
                 MaxDegreeOfParallelism = Environment.ProcessorCount,
                 CancellationToken = ct,
             }, file => {
-                var hash = ComputeMd5(file.Path);
+                var hash = Filesystem.ComputeMd5(file.Path, ct);
                 hashByPath[file.Path] = hash;
                 var members = membersByHash.GetOrAdd(hash, _ => new List<string>());
                 List<string> current;
@@ -116,11 +115,5 @@ public static class DuplicateFileScanner {
             }
         }
         return files;
-    }
-
-    static string ComputeMd5(string path) {
-        using var md5 = MD5.Create();
-        using var stream = File.OpenRead(path);
-        return Convert.ToHexString(md5.ComputeHash(stream));
     }
 }

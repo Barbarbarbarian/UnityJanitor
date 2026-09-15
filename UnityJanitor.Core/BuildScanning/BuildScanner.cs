@@ -44,7 +44,7 @@ public static partial class BuildScanner {
             if (TryFindBuild(dir, out var entry)) {
                 progress?.Report(new ScanProgress($"正在统计大小 {dir}", results.Count + 1));
                 entry = entry with {
-                    SizeBytes = Filesystem.GetDirectorySize(dir),
+                    SizeBytes = Filesystem.GetDirectorySize(dir, ct),
                     LastWriteTime = File.GetLastWriteTime(entry.ExePath),
                 };
                 results.Add(entry);

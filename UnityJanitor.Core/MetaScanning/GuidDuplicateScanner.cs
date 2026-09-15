@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 
 namespace UnityJanitor.Core.MetaScanning;
 
@@ -107,17 +106,11 @@ public static class GuidDuplicateScanner {
         // 大小全部相等才逐个哈希确认
         for (int i = 0; i < assets.Count; i++) {
             ct.ThrowIfCancellationRequested();
-            assets[i] = assets[i] with { ContentHash = ComputeMd5(assets[i].AssetPath) };
+            assets[i] = assets[i] with { ContentHash = Filesystem.ComputeMd5(assets[i].AssetPath, ct) };
         }
         var first = assets[0].ContentHash;
         return assets.All(a => a.ContentHash == first)
             ? DuplicateGuidStatus.Identical
             : DuplicateGuidStatus.Different;
-    }
-
-    static string ComputeMd5(string path) {
-        using var md5 = MD5.Create();
-        using var stream = File.OpenRead(path);
-        return Convert.ToHexString(md5.ComputeHash(stream));
     }
 }

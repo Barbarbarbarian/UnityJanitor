@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 
 namespace UnityJanitor.Core.MetaScanning;
 
@@ -158,9 +157,9 @@ public static class ProjectComparer {
             if (key.IsFolder || !key.Exists)
                 continue;
             // 大小相同的文件桶：MD5 多重集比较
-            var hashesA = groupA.Select(f => HashOf(f.Meta.AssetPath, hashCache))
+            var hashesA = groupA.Select(f => HashOf(f.Meta.AssetPath, hashCache, ct))
                 .OrderBy(h => h, StringComparer.Ordinal).ToList();
-            var hashesB = groupB.Select(f => HashOf(f.Meta.AssetPath, hashCache))
+            var hashesB = groupB.Select(f => HashOf(f.Meta.AssetPath, hashCache, ct))
                 .OrderBy(h => h, StringComparer.Ordinal).ToList();
             if (!hashesA.SequenceEqual(hashesB))
                 return false;
@@ -180,17 +179,11 @@ public static class ProjectComparer {
         return new Fingerprint(false, true, new FileInfo(meta.AssetPath).Length, meta);
     }
 
-    static string HashOf(string path, Dictionary<string, string> hashCache) {
+    static string HashOf(string path, Dictionary<string, string> hashCache, CancellationToken ct) {
         if (!hashCache.TryGetValue(path, out var hash)) {
-            hash = ComputeMd5(path);
+            hash = Filesystem.ComputeMd5(path, ct);
             hashCache[path] = hash;
         }
         return hash;
-    }
-
-    static string ComputeMd5(string path) {
-        using var md5 = MD5.Create();
-        using var stream = File.OpenRead(path);
-        return Convert.ToHexString(md5.ComputeHash(stream));
     }
 }

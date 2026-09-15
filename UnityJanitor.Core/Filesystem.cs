@@ -16,12 +16,29 @@ internal static class Filesystem {
         RecurseSubdirectories = true,
     };
 
-    public static long GetDirectorySize(string path) {
+    public static long GetDirectorySize(string path, CancellationToken ct) {
         long total = 0;
         var dirInfo = new DirectoryInfo(path);
-        foreach (var file in dirInfo.EnumerateFiles("*", SizeOptions))
+        foreach (var file in dirInfo.EnumerateFiles("*", SizeOptions)) {
+            // 逐文件检查取消：大目录树算大小可能耗时分钟级，不能让取消等到枚举结束
+            ct.ThrowIfCancellationRequested();
             total += file.Length;
+        }
         return total;
+    }
+
+    /// <summary>分块读取计算 MD5，每块边界检查取消——单个大文件的哈希也要能近乎即时地响应取消。</summary>
+    public static string ComputeMd5(string path, CancellationToken ct) {
+        using var md5 = System.Security.Cryptography.IncrementalHash.CreateHash(
+            System.Security.Cryptography.HashAlgorithmName.MD5);
+        using var stream = File.OpenRead(path);
+        var buffer = new byte[1024 * 1024];
+        int read;
+        while ((read = stream.Read(buffer, 0, buffer.Length)) > 0) {
+            ct.ThrowIfCancellationRequested();
+            md5.AppendData(buffer, 0, read);
+        }
+        return Convert.ToHexString(md5.GetHashAndReset());
     }
 }
 
