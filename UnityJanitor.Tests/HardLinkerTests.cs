@@ -68,4 +68,29 @@ public class HardLinkerTests : IDisposable {
         var results = await HardLinker.LinkAsync([]);
         Assert.Empty(results);
     }
+
+    [Fact]
+    public async Task Link_AlreadyLinked_SkipsWithoutRework() {
+        // 对已经互为硬链接的组重复执行：应识别为零释放空操作，不再移动/建链
+        var keeper = Path.Combine(_root, "keep.txt");
+        var dupA = Path.Combine(_root, "a.txt");
+        File.WriteAllText(keeper, "same");
+        File.WriteAllText(dupA, "same");
+        var group = new DuplicateFileGroup("HASH", 4, [keeper, dupA]);
+
+        var first = await HardLinker.LinkAsync([group]);
+        Assert.All(first, r => Assert.True(r.Success, r.Error ?? "unknown"));
+        Assert.All(first, r => Assert.False(r.AlreadyLinked));
+
+        var second = await HardLinker.LinkAsync([group]);
+
+        var result = Assert.Single(second);
+        Assert.True(result.Success);
+        Assert.True(result.AlreadyLinked);
+        Assert.Equal(0, result.FreedBytes);
+        Assert.False(File.Exists(dupA + ".bak"));
+        // 数据完整性不受影响
+        Assert.Equal("same", File.ReadAllText(dupA));
+        Assert.Equal("same", File.ReadAllText(keeper));
+    }
 }

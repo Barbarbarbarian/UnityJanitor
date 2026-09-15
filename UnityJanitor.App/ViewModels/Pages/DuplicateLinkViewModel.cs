@@ -88,7 +88,11 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
 
             StatusText = result.Groups.Count == 0
                 ? $"未发现重复文件（共扫描 {result.FilesScanned} 个文件）。"
-                : $"发现 {result.Groups.Count} 组重复文件，可节省约 {ByteFormat.Format(result.SavableBytes)}。勾选后点击「链接已勾选…」。";
+                : $"发现 {result.Groups.Count} 组重复文件，可节省约 {ByteFormat.Format(result.SavableBytes)}"
+                  + (result.AlreadyLinkedFiles > 0
+                      ? $"（另有 {result.AlreadyLinkedFiles} 个文件已是硬链接，无需处理）"
+                      : "")
+                  + "。勾选后点击「链接已勾选…」。";
         }
         catch (OperationCanceledException) {
             StatusText = "已取消扫描。";
@@ -111,7 +115,7 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
         var selected = Entries.Where(i => i.IsSelected).ToList();
         SelectionSummary = selected.Count == 0
             ? "未勾选任何重复组"
-            : $"已勾选 {selected.Count} 组，可省约 {ByteFormat.Format(selected.Sum(i => (i.Group.Paths.Count - 1) * i.Group.FileSize))}";
+            : $"已勾选 {selected.Count} 组，可省约 {ByteFormat.Format(selected.Sum(i => i.SavableBytes))}";
     }
 
     [RelayCommand]
@@ -126,16 +130,15 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
             item.IsSelected = false;
     }
 
-    long TotalSavable() =>
-        Entries.Sum(i => (i.Group.Paths.Count - 1) * i.Group.FileSize);
+    long TotalSavable() => Entries.Sum(i => i.SavableBytes);
 
-    /// <summary>按可节省字节降序插入，与引擎返回的排序一致；组到达顺序不定，用插入排序维持列表有序。</summary>
+    /// <summary>按真实可节省字节降序插入，与引擎返回的排序一致；组到达顺序不定，用插入排序维持列表有序。</summary>
     void InsertSorted(DuplicateGroupItemViewModel item) {
-        long rank = (item.Group.Paths.Count - 1) * item.Group.FileSize;
+        long rank = item.SavableBytes;
         int lo = 0, hi = Entries.Count;
         while (lo < hi) {
             int mid = (lo + hi) / 2;
-            if ((Entries[mid].Group.Paths.Count - 1) * Entries[mid].Group.FileSize >= rank)
+            if (Entries[mid].SavableBytes >= rank)
                 lo = mid + 1;
             else
                 hi = mid;
@@ -169,12 +172,14 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
             var results = await HardLinker.LinkAsync(targets, progress, ct);
             var success = results.Where(r => r.Success).ToList();
             var failed = results.Where(r => !r.Success).ToList();
+            int noops = success.Count(r => r.AlreadyLinked);
+            int linked = success.Count - noops;
 
             // 整组全部链接成功才从列表移除；部分失败的组保留供重试
             foreach (var group in targets.ToList()) {
-                bool allLinked = group.Paths.Skip(1)
+                bool allHandled = group.Paths.Skip(1)
                     .All(path => success.Any(r => r.FilePath == path));
-                if (allLinked) {
+                if (allHandled) {
                     var item = Entries.FirstOrDefault(i => ReferenceEquals(i.Group, group));
                     if (item != null) {
                         item.PropertyChanged -= OnItemPropertyChanged;
@@ -183,7 +188,11 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
                 }
             }
 
-            var summary = $"已链接 {success.Count} 个文件，释放约 {ByteFormat.Format(success.Sum(r => r.FreedBytes))}。";
+            var summary = linked > 0
+                ? $"已链接 {linked} 个文件，释放约 {ByteFormat.Format(success.Sum(r => r.FreedBytes))}。"
+                : "勾选的文件全部已是硬链接，无需处理。";
+            if (noops > 0 && linked > 0)
+                summary += $" 另有 {noops} 个文件已是硬链接，已跳过。";
             if (failed.Count > 0)
                 summary += $" 失败 {failed.Count} 个：{string.Join("；", failed.Select(f => $"{f.FilePath} ({f.Error})"))}";
             StatusText = summary;

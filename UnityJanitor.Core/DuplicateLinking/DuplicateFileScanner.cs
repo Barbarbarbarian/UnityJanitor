@@ -39,7 +39,24 @@ public static class DuplicateFileScanner {
         var toHash = buckets.SelectMany(g => g).ToList();
         var hashByPath = new ConcurrentDictionary<string, string>();
         var membersByHash = new ConcurrentDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        // FileId 查询结果按路径缓存：组更新会反复重算成员身份，避免对同一路径重复打开句柄
+        var idCache = new ConcurrentDictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         int done = 0;
+
+        // 统一组身份：按 FileId 判定哪些成员已经与保留文件是同一份数据（非 NTFS 等场景 FileId 未知，按各自独立处理）
+        DuplicateFileGroup Enrich(string hash, long size, List<string> members) {
+            var sorted = members.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+            var keeperId = idCache.GetOrAdd(sorted[0], Filesystem.TryGetFileId);
+            int linked = 0;
+            if (keeperId != null) {
+                foreach (var path in sorted.Skip(1)) {
+                    if (keeperId.Equals(idCache.GetOrAdd(path, Filesystem.TryGetFileId), StringComparison.Ordinal))
+                        linked++;
+                }
+            }
+            return new DuplicateFileGroup(hash, size, sorted, linked);
+        }
+
         foreach (var bucket in buckets) {
             Parallel.ForEach(bucket, new ParallelOptions {
                 MaxDegreeOfParallelism = Environment.ProcessorCount,
@@ -55,31 +72,25 @@ public static class DuplicateFileScanner {
                 }
                 // 同一哈希集齐第二个文件即成组上报；后续成员到来整组更新再上报
                 if (current.Count >= 2)
-                    groupProgress?.Report(new DuplicateFileGroup(hash, bucket.Key, current));
+                    groupProgress?.Report(Enrich(hash, bucket.Key, current));
                 int doneNow = Interlocked.Increment(ref done);
                 if (doneNow % 32 == 1 || doneNow == toHash.Count)
                     progress?.Report(new ScanProgress($"正在计算哈希（{doneNow}/{toHash.Count}）", doneNow));
             });
         }
 
-        // 最终结果（成员集合与上报一致，统一按可节省字节排序）
+        // 最终结果（成员集合与上报一致，统一按真实可节省字节排序：已是硬链接的成员不计入）
         var groups = buckets
             .SelectMany(g => g.GroupBy(f => hashByPath[f.Path], StringComparer.OrdinalIgnoreCase))
             .Where(g => g.Count() > 1)
-            .Select(g =>
-            {
-                var members = g.ToList();
-                return new DuplicateFileGroup(
-                    g.Key,
-                    members[0].Size,
-                    members.Select(m => m.Path).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList());
-            })
-            .OrderByDescending(g => (long)(g.Paths.Count - 1) * g.FileSize)
+            .Select(g => Enrich(g.Key, g.First().Size, g.Select(m => m.Path).ToList()))
+            .OrderByDescending(g => g.SavableBytes)
             .ThenBy(g => g.Hash, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        long savable = groups.Sum(g => (long)(g.Paths.Count - 1) * g.FileSize);
-        return new DuplicateScanResult(groups, files.Count, savable);
+        long savable = groups.Sum(g => g.SavableBytes);
+        int alreadyLinked = groups.Sum(g => g.AlreadyLinkedCount);
+        return new DuplicateScanResult(groups, files.Count, savable, alreadyLinked);
     }
 
     static List<(string Path, long Size)> EnumerateFiles(

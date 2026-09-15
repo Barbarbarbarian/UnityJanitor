@@ -54,6 +54,11 @@ public static class HardLinker {
         if (!IsSameDrive(path, keeper))
             return new HardLinkResult(path, keeper, false, 0, "硬链接必须与保留文件在同一磁盘分区，已跳过");
 
+        // 执行前的身份校验：两路径已是同一份数据时，替换是零释放的空操作，直接跳过并如实上报
+        var keeperId = Filesystem.TryGetFileId(keeper);
+        if (keeperId != null && keeperId.Equals(Filesystem.TryGetFileId(path), StringComparison.Ordinal))
+            return new HardLinkResult(path, keeper, true, 0, null, AlreadyLinked: true);
+
         var backup = path + ".bak";
         try {
             // 先移 .bak 腾出原路径，再在原路径上建指向保留文件的硬链接；失败即还原，不留半成品

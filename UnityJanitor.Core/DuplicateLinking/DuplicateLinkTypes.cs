@@ -1,12 +1,20 @@
 namespace UnityJanitor.Core.DuplicateLinking;
 
-/// <summary>一组内容完全相同的文件（MD5 一致、大小一致）。</summary>
-public sealed record DuplicateFileGroup(string Hash, long FileSize, IReadOnlyList<string> Paths);
+/// <summary>
+/// 一组内容完全相同的文件（MD5 一致、大小一致）。
+/// AlreadyLinkedCount 为除保留文件外、经 FileId 判定已经与保留文件同数据的成员数——它们无需再链接，
+/// 组内真正可节省的字节 = (路径数 − AlreadyLinkedCount − 1) × 文件大小。
+/// </summary>
+public sealed record DuplicateFileGroup(string Hash, long FileSize, IReadOnlyList<string> Paths, int AlreadyLinkedCount = 0) {
+    /// <summary>排除已是硬链接成员后的真实可节省字节。</summary>
+    public long SavableBytes => ((long)Paths.Count - AlreadyLinkedCount - 1) * FileSize;
+}
 
 public sealed record DuplicateScanResult(
     IReadOnlyList<DuplicateFileGroup> Groups,
     int FilesScanned,
-    long SavableBytes);
+    long SavableBytes,
+    int AlreadyLinkedFiles = 0);
 
 public sealed class DuplicateScanOptions {
     /// <summary>
@@ -19,5 +27,5 @@ public sealed class DuplicateScanOptions {
     public IReadOnlyList<string> ExcludedDirectories { get; init; } = DefaultExcludedDirectories;
 }
 
-/// <summary>单个文件的硬链接替换结果（保留文件不动，其余文件替换为指向保留文件的硬链接）。</summary>
-public sealed record HardLinkResult(string FilePath, string KeeperPath, bool Success, long FreedBytes, string? Error);
+/// <summary>单个文件的硬链接替换结果。AlreadyLinked 为 true 表示执行前已互为硬链接（零释放的空操作）。</summary>
+public sealed record HardLinkResult(string FilePath, string KeeperPath, bool Success, long FreedBytes, string? Error, bool AlreadyLinked = false);

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 namespace UnityJanitor.Core;
 
 /// <summary>
@@ -39,6 +40,58 @@ internal static class Filesystem {
             md5.AppendData(buffer, 0, read);
         }
         return Convert.ToHexString(md5.GetHashAndReset());
+    }
+
+    private const uint FILE_READ_ATTRIBUTES = 0x0080;
+    private const uint OPEN_EXISTING = 3;
+    private const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
+    private const int FileIdInfoClass = 18;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_ID_128 {
+        public ulong LowPart;
+        public ulong HighPart;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_ID_INFO {
+        public ulong VolumeSerialNumber;
+        public FILE_ID_128 FileId;
+    }
+
+    [DllImport("Kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(
+        string lpFileName, uint dwDesiredAccess, FileShare dwShareMode,
+        IntPtr lpSecurityAttributes, uint dwCreationDisposition,
+        uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+    [DllImport("Kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandleEx(
+        Microsoft.Win32.SafeHandles.SafeFileHandle hFile, int informationClass,
+        out FILE_ID_INFO info, uint bufferSize);
+
+    /// <summary>
+    /// 取文件的 (卷序列号, FileId) 身份键，用于判断多个路径是否指向同一份数据（互为硬链接）。
+    /// 仅 NTFS/ReFS 可靠：FAT/exFAT 无硬链接、网络卷 FileId 不稳定，这些场景返回 null（调用方按未知降级）。
+    /// </summary>
+    internal static string? TryGetFileId(string path) {
+        if (!OperatingSystem.IsWindows())
+            return null;
+        try {
+            using var handle = CreateFile(path, FILE_READ_ATTRIBUTES,
+                FileShare.Read | FileShare.Write | FileShare.Delete,
+                IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero);
+            if (handle.IsInvalid)
+                return null;
+            if (!GetFileInformationByHandleEx(handle, FileIdInfoClass, out var info,
+                    (uint)Marshal.SizeOf(typeof(FILE_ID_INFO))))
+                return null;
+            return $"{info.VolumeSerialNumber:X16}-{info.FileId.LowPart:X16}{info.FileId.HighPart:X16}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            return null;
+        }
     }
 }
 

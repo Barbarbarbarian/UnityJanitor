@@ -119,4 +119,40 @@ public class DuplicateFileScannerTests : IDisposable {
         var reportedHashes = collector.Items.Select(g => g.Hash).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Assert.Equal(result.Groups.Select(g => g.Hash).ToHashSet(StringComparer.OrdinalIgnoreCase), reportedHashes);
     }
+
+    [Fact]
+    public async Task Scan_AlreadyLinkedDuplicates_AccountedSeparately() {
+        // 先建一次链接使 a、b、c 互为硬链接，再扫描：组仍列出但可节省为 0，已链接成员单独计数
+        WriteFile(_root, "a.txt", "shared");
+        WriteFile(_root, "b.txt", "shared");
+        WriteFile(_root, "c.txt", "shared");
+        var first = await DuplicateFileScanner.ScanAsync(_root);
+        await HardLinker.LinkAsync(first.Groups);
+
+        var result = await DuplicateFileScanner.ScanAsync(_root);
+
+        var group = Assert.Single(result.Groups);
+        Assert.Equal(3, group.Paths.Count);
+        Assert.Equal(2, group.AlreadyLinkedCount);
+        Assert.Equal(0, group.SavableBytes);
+        Assert.Equal(0, result.SavableBytes);
+        Assert.Equal(2, result.AlreadyLinkedFiles);
+    }
+
+    [Fact]
+    public async Task Scan_PartiallyLinkedGroup_SavesOnlyDistinctCopies() {
+        // a、b 互为硬链接，c 是独立副本：3 路径中只有 c 的份额可省
+        WriteFile(_root, "a.txt", "shared");
+        WriteFile(_root, "b.txt", "shared");
+        var first = await DuplicateFileScanner.ScanAsync(_root);
+        await HardLinker.LinkAsync(first.Groups);
+        WriteFile(_root, "c.txt", "shared");
+
+        var result = await DuplicateFileScanner.ScanAsync(_root);
+
+        var group = Assert.Single(result.Groups);
+        Assert.Equal(3, group.Paths.Count);
+        Assert.Equal(1, group.AlreadyLinkedCount);
+        Assert.Equal("shared".Length, result.SavableBytes);
+    }
 }
