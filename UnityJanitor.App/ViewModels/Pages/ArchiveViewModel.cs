@@ -1,0 +1,185 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using UnityJanitor.App.Services;
+using UnityJanitor.Core;
+using UnityJanitor.Core.Archiving;
+
+namespace UnityJanitor.App.ViewModels.Pages;
+
+public partial class ArchiveViewModel : ViewModelBase {
+    public static readonly int[] DepthChoices = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+
+    [ObservableProperty]
+    private string _rootDirectory = "";
+
+    [ObservableProperty]
+    private int _depth = 3;
+
+    [ObservableProperty]
+    private string _outputDirectory = "";
+
+    /// <summary>true 全部打成一个包（杂项保留）；false 每工程一个包（杂项不动）。</summary>
+    [ObservableProperty]
+    private bool _singleArchive;
+
+    [ObservableProperty]
+    private bool _fastestCompression;
+
+    [ObservableProperty]
+    private bool _skipCompressedAssets = true;
+
+    /// <summary>排除清单（每行一条：目录名或文件名）。扫描时从工程的版本控制忽略规则自动补充，可手改。</summary>
+    [ObservableProperty]
+    private string _excludesText = string.Join("\n", ArchiveOptions.DefaultExcludes);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBusy))]
+    private bool _isScanning;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBusy))]
+    private bool _isArchiving;
+
+    public bool IsBusy => IsScanning || IsArchiving;
+
+    [ObservableProperty]
+    private string _statusText = "选择要归档的根目录与输出目录后，先「扫描」再「压缩已勾选…」。";
+
+    [ObservableProperty]
+    private string _selectionSummary = "未发现工程";
+
+    public ObservableCollection<ArchiveProjectItemViewModel> Entries { get; } = new();
+
+    public ArchiveViewModel(UiSettings settings) {
+        RootDirectory = settings.ArchiveRoot;
+        OutputDirectory = settings.ArchiveOutput;
+        Depth = settings.ArchiveDepth is >= 0 and <= 8 ? settings.ArchiveDepth : Depth;
+        SingleArchive = settings.ArchiveSingle;
+        FastestCompression = settings.ArchiveFastest;
+        SkipCompressedAssets = settings.ArchiveSkipCompressed;
+        if (!string.IsNullOrWhiteSpace(settings.ArchiveExcludes))
+            ExcludesText = settings.ArchiveExcludes;
+    }
+
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task ScanAsync(CancellationToken ct) {
+        if (IsBusy)
+            return;
+        if (string.IsNullOrWhiteSpace(RootDirectory) || !Directory.Exists(RootDirectory)) {
+            StatusText = "根目录不存在，请重新选择。";
+            return;
+        }
+
+        IsScanning = true;
+        StatusText = "扫描中…";
+        Entries.Clear();
+        UpdateSelectionSummary();
+        var progress = new Progress<ScanProgress>(p => { if (Entries.Count == 0) StatusText = p.Message; });
+        try {
+            var projects = await ProjectArchiver.ScanProjectsAsync(RootDirectory, Depth, progress, ct);
+            foreach (var project in projects) {
+                var item = new ArchiveProjectItemViewModel(project);
+                item.PropertyChanged += OnItemPropertyChanged;
+                Entries.Add(item);
+            }
+
+            // 排除清单：内置默认 + 各工程版本控制忽略规则中的整名规则合并（可手改）
+            var merged = new HashSet<string>(ArchiveOptions.DefaultExcludes, StringComparer.OrdinalIgnoreCase);
+            foreach (var project in projects.Take(8)) {
+                foreach (var name in await IgnoreRules.CollectAsync(project, ct))
+                    merged.Add(name);
+            }
+            ExcludesText = string.Join("\n", merged);
+
+            StatusText = projects.Count == 0
+                ? "未发现 Unity 工程。"
+                : $"发现 {projects.Count} 个工程；排除清单已按各工程的版本控制忽略规则自动补充，可手动调整。";
+        }
+        catch (OperationCanceledException) {
+            StatusText = "已取消扫描。";
+        }
+        catch (Exception ex) {
+            StatusText = $"扫描失败：{ex.Message}";
+        }
+        finally {
+            IsScanning = false;
+            UpdateSelectionSummary();
+        }
+    }
+
+    [RelayCommand]
+    private void SelectAll() {
+        foreach (var item in Entries)
+            item.IsSelected = true;
+    }
+
+    [RelayCommand]
+    private void ClearSelection() {
+        foreach (var item in Entries)
+            item.IsSelected = false;
+    }
+
+    void OnItemPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) {
+        if (e.PropertyName == nameof(ArchiveProjectItemViewModel.IsSelected))
+            UpdateSelectionSummary();
+    }
+
+    void UpdateSelectionSummary() {
+        var selected = Entries.Where(i => i.IsSelected).ToList();
+        SelectionSummary = Entries.Count == 0
+            ? "未发现工程"
+            : selected.Count == 0
+                ? "未勾选任何工程"
+                : $"已勾选 {selected.Count}/{Entries.Count} 个工程";
+    }
+
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task ArchiveAsync(CancellationToken ct) {
+        if (IsBusy)
+            return;
+        var selected = Entries.Where(i => i.IsSelected).Select(i => i.Path).ToList();
+        if (selected.Count == 0) {
+            StatusText = "请先勾选要归档的工程。";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(OutputDirectory)) {
+            StatusText = "请先填写输出目录（显式指定，不提供默认位置）。";
+            return;
+        }
+
+        IsArchiving = true;
+        StatusText = "正在压缩…";
+        var options = new ArchiveOptions {
+            Excludes = ExcludesText.Split('\n').Select(s => s.Trim())
+                .Where(s => s.Length > 0).ToList(),
+            SingleArchive = SingleArchive,
+            OutputDirectory = OutputDirectory,
+            FastestCompression = FastestCompression,
+            SkipCompressedAssets = SkipCompressedAssets,
+        };
+        var progress = new Progress<ArchiveProgress>(p =>
+            StatusText = $"正在压缩（{p.FilesDone}/{p.FilesTotal} 个文件，{ByteFormat.Format(p.BytesDone)}/{ByteFormat.Format(p.BytesTotal)}）：{p.CurrentPath}");
+        try {
+            var results = await ProjectArchiver.ArchiveAsync(selected, RootDirectory, options, progress, ct);
+            long original = results.Sum(r => r.OriginalBytes);
+            long archived = results.Sum(r => r.ArchiveBytes);
+            var ratio = original > 0 ? (double)archived / original : 0;
+            var summary = results.Count == 1
+                ? $"已生成 {results[0].ArchivePath}"
+                : $"已生成 {results.Count} 个归档（输出目录内）";
+            StatusText = $"{summary}：{results.Sum(r => r.FileCount)} 个文件，" +
+                         $"{ByteFormat.Format(original)} → {ByteFormat.Format(archived)}（压缩比 {ratio:P0}），" +
+                         $"耗时 {results.Max(r => r.Elapsed).TotalSeconds:F1}s。";
+        }
+        catch (OperationCanceledException) {
+            StatusText = "已取消压缩；已生成的 zip 保留（时间戳不冲突可重新执行）。";
+        }
+        catch (Exception ex) {
+            StatusText = $"压缩失败：{ex.Message}";
+        }
+        finally {
+            IsArchiving = false;
+        }
+    }
+}

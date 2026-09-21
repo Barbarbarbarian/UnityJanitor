@@ -15,7 +15,14 @@ public sealed record UiSettings(
     string GuidRoot = "",
     string DiffRootA = "",
     string DiffRootB = "",
-    string LinkerRoot = "");
+    string LinkerRoot = "",
+    string ArchiveRoot = "",
+    string ArchiveOutput = "",
+    int ArchiveDepth = 3,
+    bool ArchiveSingle = false,
+    bool ArchiveFastest = false,
+    bool ArchiveSkipCompressed = true,
+    string ArchiveExcludes = "");
 
 public static class SettingsStore {
     static string FilePath => Path.Combine(

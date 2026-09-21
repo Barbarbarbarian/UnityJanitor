@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+             x:Class="UnityJanitor.App.Views.Pages.ArchivePage"
+             x:DataType="pages:ArchiveViewModel">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="4">
+
+        <!-- 参数区 -->
+        <StackPanel Grid.Row="0" Spacing="10" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+                <TextBlock Grid.Column="0" Text="根目录：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding RootDirectory, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="要扫描 Unity 工程的目录" />
+                <Button Grid.Column="2" Content="浏览…" Click="OnBrowseRootClick" Margin="0,0,8,0" />
+                <TextBlock Grid.Column="3" Text="深度：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox Grid.Column="4" MinWidth="64"
+                          ItemsSource="{x:Static pages:ArchiveViewModel.DepthChoices}"
+                          SelectedItem="{Binding Depth, Mode=TwoWay}" />
+                <Button Grid.Column="5" Content="扫描" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsBusy}" Margin="8,0,0,0" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <TextBlock Grid.Column="0" Text="输出目录：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding OutputDirectory, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="归档 zip 的输出位置（必须显式指定）" />
+                <Button Grid.Column="2" Content="浏览…" Click="OnBrowseOutputClick" Margin="0,0,8,0" />
+                <Button Grid.Column="3" Content="取消" Command="{Binding ScanCancelCommand}" IsVisible="{Binding IsScanning}" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <RadioButton Content="每工程一个包" IsChecked="{Binding !SingleArchive}" GroupName="ArchiveMode" />
+                <RadioButton Content="全部打成一个包（含根目录下的其他文件）" IsChecked="{Binding SingleArchive, Mode=TwoWay}"
+                             GroupName="ArchiveMode" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <CheckBox Content="优先速度（Fastest，压缩比略低）" IsChecked="{Binding FastestCompression, Mode=TwoWay}" />
+                <CheckBox Content="已压缩格式直接存储（png/mp4/zip 等不再压缩）" IsChecked="{Binding SkipCompressedAssets, Mode=TwoWay}" />
+            </StackPanel>
+            <TextBox Text="{Binding ExcludesText, Mode=TwoWay}" AcceptsReturn="True" Height="90"
+                     Watermark="排除清单（每行一条目录名/文件名；扫描时按工程的 svn:ignore 与 .gitignore 自动补充，可手动调整）"
+                     VerticalContentAlignment="Top" FontFamily="Consolas" FontSize="12" />
+            <TextBlock Text="归档只读取源文件、不修改不删除；工程内的 junction/符号链接会物化为真实内容进包。文件名带时间戳，不会覆盖既有归档。"
+                       FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 进度与状态 -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="4" />
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 工程列表 -->
+        <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+                <Button Content="全部勾选" Command="{Binding SelectAllCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="清空勾选" Command="{Binding ClearSelectionCommand}" IsEnabled="{Binding !IsBusy}" />
+                <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center" Opacity="0.75" />
+            </StackPanel>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Entries}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="pages:ArchiveProjectItemViewModel">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4">
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"
+                                      IsEnabled="{Binding !$parent[ListBox].((pages:ArchiveViewModel)DataContext).IsBusy}" />
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Path}" VerticalAlignment="Center" Opacity="0.65"
+                                       FontSize="12" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+
+        <!-- 操作区 -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16" Margin="0,10,0,0">
+            <Button Content="压缩已勾选…" Command="{Binding ArchiveCommand}" IsEnabled="{Binding !IsBusy}" />
+            <Button Content="取消压缩" Command="{Binding ArchiveCancelCommand}" IsVisible="{Binding IsArchiving}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

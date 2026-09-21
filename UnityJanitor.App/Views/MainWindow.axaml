@@ -41,6 +41,10 @@
                               DataType="{x:Type pages:DuplicateLinkViewModel}">
                     <pageViews:DuplicateLinkPage />
                 </DataTemplate>
+                <DataTemplate x:DataType="pages:ArchiveViewModel"
+                              DataType="{x:Type pages:ArchiveViewModel}">
+                    <pageViews:ArchivePage />
+                </DataTemplate>
                 <DataTemplate x:DataType="pages:PlaceholderPageViewModel"
                               DataType="{x:Type pages:PlaceholderPageViewModel}">
                     <pageViews:PlaceholderPage />
