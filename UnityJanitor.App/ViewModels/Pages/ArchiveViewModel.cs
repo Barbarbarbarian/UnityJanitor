@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using UnityJanitor.App.Services;
 using UnityJanitor.Core;
 using UnityJanitor.Core.Archiving;
+using UnityJanitor.Core.Logging;
 
 namespace UnityJanitor.App.ViewModels.Pages;
 
@@ -73,6 +74,7 @@ public partial class ArchiveViewModel : ViewModelBase {
 
         IsScanning = true;
         StatusText = "扫描中…";
+        AppLog.Info($"归档工程扫描开始：{RootDirectory}（深度 {Depth}）");
         Entries.Clear();
         UpdateSelectionSummary();
         var progress = new Progress<ScanProgress>(p => { if (Entries.Count == 0) StatusText = p.Message; });
@@ -100,6 +102,7 @@ public partial class ArchiveViewModel : ViewModelBase {
             StatusText = "已取消扫描。";
         }
         catch (Exception ex) {
+            AppLog.Error("归档工程扫描失败", ex);
             StatusText = $"扫描失败：{ex.Message}";
         }
         finally {
@@ -176,6 +179,7 @@ public partial class ArchiveViewModel : ViewModelBase {
             StatusText = "已取消压缩；已生成的 zip 保留（时间戳不冲突可重新执行）。";
         }
         catch (Exception ex) {
+            AppLog.Error("归档压缩失败", ex);
             StatusText = $"压缩失败：{ex.Message}";
         }
         finally {

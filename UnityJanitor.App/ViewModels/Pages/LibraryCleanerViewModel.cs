@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using UnityJanitor.App.Services;
 using UnityJanitor.Core;
 using UnityJanitor.Core.LibraryCleaning;
+using UnityJanitor.Core.Logging;
 
 namespace UnityJanitor.App.ViewModels.Pages;
 
@@ -74,6 +75,7 @@ public partial class LibraryCleanerViewModel : ViewModelBase {
 
         IsScanning = true;
         StatusText = "扫描中…";
+        AppLog.Info($"Library 扫描开始：{RootDirectory}（深度 {Depth}，回收站={UseRecycleBin}）");
         var options = new LibraryCleanOptions {
             Depth = Depth,
             IncludeTemp = IncludeTemp,
@@ -96,11 +98,13 @@ public partial class LibraryCleanerViewModel : ViewModelBase {
             StatusText = entries.Count == 0
                 ? "未发现 Unity 工程。"
                 : $"发现 {entries.Count} 个工程，合计 {ByteFormat.Format(entries.Sum(e => e.TotalSizeBytes))} 可释放。勾选后点击「删除已勾选…」。";
+            AppLog.Info($"Library 扫描完成：{entries.Count} 个工程");
         }
         catch (OperationCanceledException) {
             StatusText = "已取消扫描。";
         }
         catch (Exception ex) {
+            AppLog.Error("Library 扫描失败", ex);
             StatusText = $"扫描失败：{ex.Message}";
         }
         finally {
@@ -172,6 +176,7 @@ public partial class LibraryCleanerViewModel : ViewModelBase {
             if (failed.Count > 0)
                 summary += $" 失败 {failed.Count} 个：{string.Join("；", failed.Select(f => $"{f.ProjectPath} ({f.Error})"))}";
             StatusText = summary;
+            AppLog.Info($"Library 删除完成：{summary}");
         }
         catch (OperationCanceledException) {
             // 取消时引擎已删完的工程没有结果回传，以 Library 目录是否仍存在为准从列表移除
@@ -185,6 +190,7 @@ public partial class LibraryCleanerViewModel : ViewModelBase {
             StatusText = "已取消删除，进行中的工程会先删完。已删除的工程已从列表移除。";
         }
         catch (Exception ex) {
+            AppLog.Error("Library 删除失败", ex);
             StatusText = $"删除失败：{ex.Message}";
         }
         finally {

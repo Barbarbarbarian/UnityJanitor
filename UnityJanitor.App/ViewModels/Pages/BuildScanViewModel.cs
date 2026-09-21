@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using UnityJanitor.App.Services;
 using UnityJanitor.Core;
 using UnityJanitor.Core.BuildScanning;
+using UnityJanitor.Core.Logging;
 
 namespace UnityJanitor.App.ViewModels.Pages;
 
@@ -58,6 +59,7 @@ public partial class BuildScanViewModel : ViewModelBase {
 
         IsScanning = true;
         StatusText = "扫描中…";
+        AppLog.Info($"打包目录扫描开始：{RootDirectory}（深度 {Depth}）");
         var progress = new Progress<ScanProgress>(p => StatusText = p.Message);
         try {
             var entries = await BuildScanner.ScanAsync(RootDirectory, Depth, progress, ct);
@@ -78,6 +80,7 @@ public partial class BuildScanViewModel : ViewModelBase {
             StatusText = "已取消扫描。";
         }
         catch (Exception ex) {
+            AppLog.Error("打包目录扫描失败", ex);
             StatusText = $"扫描失败：{ex.Message}";
         }
         finally {
@@ -149,6 +152,7 @@ public partial class BuildScanViewModel : ViewModelBase {
             if (failed.Count > 0)
                 summary += $" 失败 {failed.Count} 个：{string.Join("；", failed.Select(f => $"{f.BuildPath} ({f.Error})"))}";
             StatusText = summary;
+            AppLog.Info($"打包目录删除完成：{summary}");
         }
         catch (OperationCanceledException) {
             // 取消时引擎已删完的目录没有结果回传，以目录是否仍存在为准从列表移除
@@ -162,6 +166,7 @@ public partial class BuildScanViewModel : ViewModelBase {
             StatusText = "已取消删除，进行中的目录会先删完。已删除的打包目录已从列表移除。";
         }
         catch (Exception ex) {
+            AppLog.Error("打包目录删除失败", ex);
             StatusText = $"删除失败：{ex.Message}";
         }
         finally {

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using UnityJanitor.App.Services;
 using UnityJanitor.Core;
 using UnityJanitor.Core.MetaScanning;
+using UnityJanitor.Core.Logging;
 
 namespace UnityJanitor.App.ViewModels.Pages;
 
@@ -34,6 +35,7 @@ public partial class GuidScanViewModel : ViewModelBase {
 
         IsScanning = true;
         StatusText = "扫描中…";
+        AppLog.Info($"GUID 重复扫描开始：{RootDirectory}");
         Entries.Clear();
         var itemsByGuid = new Dictionary<string, GuidGroupItemViewModel>();
         int arrived = 0;
@@ -84,6 +86,7 @@ public partial class GuidScanViewModel : ViewModelBase {
             StatusText = "已取消扫描。";
         }
         catch (Exception ex) {
+            AppLog.Error("GUID 重复扫描失败", ex);
             StatusText = $"扫描失败：{ex.Message}";
         }
         finally {

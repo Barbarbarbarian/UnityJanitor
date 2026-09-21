@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using UnityJanitor.App.Services;
 using UnityJanitor.Core;
 using UnityJanitor.Core.DuplicateLinking;
+using UnityJanitor.Core.Logging;
 
 namespace UnityJanitor.App.ViewModels.Pages;
 
@@ -49,6 +50,7 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
 
         IsScanning = true;
         StatusText = "扫描中…";
+        AppLog.Info($"重复文件扫描开始：{RootDirectory}");
         Entries.Clear();
         UpdateSelectionSummary(); // 清空列表后立即刷新，避免上一轮的勾选统计残留整个扫描期
         var itemsByHash = new Dictionary<string, DuplicateGroupItemViewModel>(StringComparer.OrdinalIgnoreCase);
@@ -98,6 +100,7 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
             StatusText = "已取消扫描。";
         }
         catch (Exception ex) {
+            AppLog.Error("重复文件扫描失败", ex);
             StatusText = $"扫描失败：{ex.Message}";
         }
         finally {
@@ -196,12 +199,14 @@ public partial class DuplicateLinkViewModel : ViewModelBase {
             if (failed.Count > 0)
                 summary += $" 失败 {failed.Count} 个：{string.Join("；", failed.Select(f => $"{f.FilePath} ({f.Error})"))}";
             StatusText = summary;
+            AppLog.Info($"硬链接完成：{summary}");
         }
         catch (OperationCanceledException) {
             // 链接中途取消：已完成的链接无法简单回退，提示重新扫描刷新列表
             StatusText = "已取消链接。部分文件可能已完成链接，重新扫描可刷新列表。";
         }
         catch (Exception ex) {
+            AppLog.Error("硬链接失败", ex);
             StatusText = $"链接失败：{ex.Message}";
         }
         finally {

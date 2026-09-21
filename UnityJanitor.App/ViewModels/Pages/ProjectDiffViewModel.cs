@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using UnityJanitor.App.Services;
 using UnityJanitor.Core;
 using UnityJanitor.Core.MetaScanning;
+using UnityJanitor.Core.Logging;
 
 namespace UnityJanitor.App.ViewModels.Pages;
 
@@ -41,6 +42,7 @@ public partial class ProjectDiffViewModel : ViewModelBase {
 
         IsScanning = true;
         StatusText = "扫描工程 A…";
+        AppLog.Info($"工程对比开始：A={RootA} B={RootB}");
         Entries.Clear();
         var itemsByGuid = new Dictionary<string, ProjectDiffEntryItemViewModel>();
         int arrived = 0;
@@ -91,6 +93,7 @@ public partial class ProjectDiffViewModel : ViewModelBase {
             StatusText = "已取消对比。";
         }
         catch (Exception ex) {
+            AppLog.Error("工程对比失败", ex);
             StatusText = $"对比失败：{ex.Message}";
         }
         finally {
