@@ -174,6 +174,9 @@ public partial class ArchiveViewModel : ViewModelBase {
             StatusText = $"{summary}：{results.Sum(r => r.FileCount)} 个文件，" +
                          $"{ByteFormat.Format(original)} → {ByteFormat.Format(archived)}（压缩比 {ratio:P0}），" +
                          $"耗时 {results.Max(r => r.Elapsed).TotalSeconds:F1}s。";
+            // 超 4GB 的 zip 必为 Zip64，资源管理器不支持——提前说明，避免"生成的包打不开"误会
+            if (results.Any(r => r.ArchiveBytes > 4L * 1024 * 1024 * 1024))
+                StatusText += " 注意：归档超过 4GB（Zip64），资源管理器无法直接打开，请用 7-Zip 等工具解压。";
         }
         catch (OperationCanceledException) {
             StatusText = "已取消压缩；已生成的 zip 保留（时间戳不冲突可重新执行）。";
