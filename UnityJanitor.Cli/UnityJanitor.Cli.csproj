@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ujanitor</AssemblyName>
+    <!-- agent 高频短命调用，启动延迟直接计入交互预算：AOT 单文件冷启动几十毫秒 -->
+    <PublishAot>true</PublishAot>
+    <!-- 稳定输出（数字/日期格式不受系统区域影响），同时免去区域数据加载 -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="2.0.0-beta5.25306.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 测试需要触达 internal 的参数解析与装配件（CommandKit 等） -->
+    <InternalsVisibleTo Include="UnityJanitor.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UnityJanitor.Core\UnityJanitor.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,244 @@
+using UnityJanitor.Cli;
+using UnityJanitor.Cli.Output;
+using UnityJanitor.Core.BuildScanning;
+using UnityJanitor.Core.LibraryCleaning;
+using Xunit;
+
+namespace UnityJanitor.Tests;
+
+/// <summary>
+/// CLI 适配层单元测试：参数解析、输出契约（截断逃生门 / JSON 单文档 / --out 指针）、退出码语义。
+/// 引擎本身各归其位，这里只测「包装」。
+/// </summary>
+public class CliUnitTests : IDisposable {
+    readonly string _root;
+
+    public CliUnitTests() {
+        _root = Path.Combine(Path.GetTempPath(), "UnityJanitorCliTests_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_root);
+    }
+
+    public void Dispose() {
+        try { Directory.Delete(_root, true); } catch { /* 忽略清理失败 */ }
+    }
+
+    // ── ExtractLeadingGlobal：全局选项前置兼容 ──────────────────────
+
+    [Fact]
+    public void ExtractLeadingGlobal_JsonBeforeSubcommand_Extracted() {
+        var (remaining, overrides) = CommandKit.ExtractLeadingGlobal(["--json", "guid", "C:\\proj"]);
+
+        Assert.Equal(["guid", "C:\\proj"], remaining);
+        Assert.True(overrides.Json);
+        Assert.Null(overrides.OutFile);
+        Assert.False(overrides.Progress);
+    }
+
+    [Fact]
+    public void ExtractLeadingGlobal_OutEqualsForm_Consumed() {
+        var (remaining, overrides) = CommandKit.ExtractLeadingGlobal(["--progress", "--out=C:\\r.json", "dup", "scan", "D:\\x"]);
+
+        Assert.Equal(["dup", "scan", "D:\\x"], remaining);
+        Assert.True(overrides.Progress);
+        Assert.Equal("C:\\r.json", overrides.OutFile);
+    }
+
+    [Fact]
+    public void ExtractLeadingGlobal_OutWithSeparateValue_Consumed() {
+        var (remaining, overrides) = CommandKit.ExtractLeadingGlobal(["--out", "C:\\r.json", "guid", "D:\\p"]);
+
+        Assert.Equal(["guid", "D:\\p"], remaining);
+        Assert.Equal("C:\\r.json", overrides.OutFile);
+    }
+
+    [Fact]
+    public void ExtractLeadingGlobal_AfterSubcommand_Untouched() {
+        // 子命令之后的选项由子命令解析，前置提取只看第一个非选项 token 之前
+        var (remaining, overrides) = CommandKit.ExtractLeadingGlobal(["guid", "D:\\p", "--json"]);
+
+        Assert.Equal(["guid", "D:\\p", "--json"], remaining);
+        Assert.False(overrides.Json);
+    }
+
+    [Fact]
+    public void ExtractLeadingGlobal_UnknownRootOption_Preserved() {
+        var (remaining, overrides) = CommandKit.ExtractLeadingGlobal(["--help"]);
+
+        Assert.Equal(["--help"], remaining);
+        Assert.False(overrides.Json);
+    }
+
+    // ── CliWriter：输出契约 ──────────────────────────────────────────
+
+    static CliContext MakeContext(TextWriter @out, TextWriter err, bool json = false, string? outFile = null) =>
+        new(@out, err, json, outFile, Progress: false, Ct: CancellationToken.None);
+
+    [Fact]
+    public void Writer_TextMode_TruncatesWithEscapeHatch() {
+        var @out = new StringWriter();
+        var report = new TextReport(
+            ["header"],
+            Enumerable.Range(1, TextReport.MaxItemLines + 10).Select(i => $"item {i}").ToList(),
+            ["footer"]);
+        var writer = new CliWriter(MakeContext(@out, new StringWriter()));
+
+        int code = writer.Report(new JsonError("unused", null), report, JsonContext.Default.JsonError);
+
+        Assert.Equal(CliExitCodes.Success, code);
+        var lines = @out.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(1 + TextReport.MaxItemLines + 1 + 1, lines.Length); // header + 50 items + 逃生门 + footer
+        Assert.Contains("more lines", lines[TextReport.MaxItemLines + 1]);
+        Assert.Contains("--out FILE or --json", lines[TextReport.MaxItemLines + 1]);
+    }
+
+    [Fact]
+    public void Writer_JsonMode_SingleDocumentOnStdout() {
+        var @out = new StringWriter();
+        var writer = new CliWriter(MakeContext(@out, new StringWriter(), json: true));
+
+        writer.Report(new JsonError("boom", "fix it"), new TextReport([], [], []), JsonContext.Default.JsonError);
+
+        Assert.Equal("""{"message":"boom","hint":"fix it"}""".Replace("\r", ""), @out.ToString().Trim());
+    }
+
+    [Fact]
+    public void Writer_OutFile_WritesFullResultsAndPointer() {
+        var outFilePath = Path.Combine(_root, "results.json");
+        var @out = new StringWriter();
+        var writer = new CliWriter(MakeContext(@out, new StringWriter(), outFile: outFilePath));
+        var report = new TextReport(["h"], ["i1", "i2"], ["f"]);
+
+        writer.Report(new JsonError("unused", null), report, JsonContext.Default.JsonError);
+
+        Assert.Contains("Full results written to:", @out.ToString());
+        Assert.Contains("i2", @out.ToString()); // 文本视图仍完整（未超上限）
+        Assert.True(File.Exists(outFilePath));
+    }
+
+    [Fact]
+    public void Writer_Fail_ErrorPrefixOnStderr_ExitCodePreserved() {
+        var @out = new StringWriter();
+        var err = new StringWriter();
+        var writer = new CliWriter(MakeContext(@out, err));
+
+        int code = writer.Fail("Directory not found: X.", "Check the path.", CliExitCodes.UsageError);
+
+        Assert.Equal(CliExitCodes.UsageError, code);
+        Assert.Empty(@out.ToString());
+        Assert.StartsWith("Error: Directory not found: X. Check the path.", err.ToString());
+    }
+
+    [Fact]
+    public void Writer_Fail_JsonMode_StillSingleDocumentOnStdout() {
+        var @out = new StringWriter();
+        var writer = new CliWriter(MakeContext(@out, new StringWriter(), json: true));
+
+        writer.Fail("bad", null, CliExitCodes.UsageError);
+
+        Assert.Contains("\"message\":\"bad\"", @out.ToString());
+    }
+
+    // ── 渲染器：下一跳与零结果 ───────────────────────────────────────
+
+    [Fact]
+    public void RenderBuildScan_EmbedsRemoveHint() {
+        var build = new UnityBuildEntry(@"D:\B\MyGame", @"D:\B\MyGame\MyGame.exe", "MyGame", "2022.3.41f1", 10, DateTime.Now);
+        var report = TextRenderers.RenderBuildScan([build], @"D:\B", 3);
+
+        var hintLine = Assert.Single(report.Items, l => l.Contains("to remove"));
+        Assert.Contains("rm -rf", hintLine);
+        Assert.Contains(build.BuildPath, hintLine);
+    }
+
+    [Fact]
+    public void RenderBuildScan_ZeroResults_ExitPathStillSaysZero() {
+        var report = TextRenderers.RenderBuildScan([], @"D:\B", 3);
+
+        Assert.Single(report.Header);
+        Assert.Contains("No Unity builds found", report.Header[0]);
+        Assert.Empty(report.Items);
+    }
+
+    [Fact]
+    public void RenderLibCleanPreview_InstructsExecuteRerun() {
+        var entry = new ProjectCleanEntry(
+            @"D:\P", @"D:\P\Library", 100, [], 100, DateTime.Now);
+        var report = TextRenderers.RenderLibCleanPreview([entry], recycleBin: false);
+
+        Assert.Contains(report.Footer, f => f.Contains("--execute"));
+        Assert.Contains(@"D:\P", report.Items.Single());
+    }
+
+    [Fact]
+    public void RenderDupLinkPreview_MarksKeeperAndLinks() {
+        var group = new UnityJanitor.Core.DuplicateLinking.DuplicateFileGroup(
+            new string('A', 32), 10, [@"D:\a.txt", @"D:\b.txt", @"D:\c.txt"], 0);
+        var result = new UnityJanitor.Core.DuplicateLinking.DuplicateScanResult([group], 3, 20, 0);
+        var report = TextRenderers.RenderDupLinkPreview(result);
+
+        Assert.Contains(report.Items, l => l.Contains("keep:") && l.Contains(@"D:\a.txt"));
+        Assert.Equal(2, report.Items.Count(l => l.Contains("link:")));
+    }
+
+    // ── 参数解析件 ───────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("temp,logs", true, true, false, false)]
+    [InlineData("usersettings", false, false, false, true)]
+    [InlineData("none", false, false, false, false)]
+    [InlineData("obj", false, false, true, false)]
+    public void TryParseInclude_Tokens(string text, bool temp, bool logs, bool obj, bool userSettings) {
+        Assert.True(CommandKit.TryParseInclude(text, depth: 3, out var options, out var error));
+
+        Assert.Null(error);
+        Assert.Equal(temp, options.IncludeTemp);
+        Assert.Equal(logs, options.IncludeLogs);
+        Assert.Equal(obj, options.IncludeObj);
+        Assert.Equal(userSettings, options.IncludeUserSettings);
+    }
+
+    [Fact]
+    public void TryParseInclude_UnknownToken_FailsWithMessage() {
+        Assert.False(CommandKit.TryParseInclude("temp,banana", depth: 0, out _, out var error));
+
+        Assert.Contains("banana", error);
+    }
+
+    [Theory]
+    [InlineData("1048576", 1048576)]
+    [InlineData("1MB", 1 << 20)]
+    [InlineData("2gb", 2L << 30)]
+    [InlineData("512KB", 512 << 10)]
+    [InlineData("0", 0)]
+    public void TryParseSizeBytes_Units(string text, long expectedBytes) {
+        Assert.True(CommandKit.TryParseSizeBytes(text, out var sizeBytes, out var error));
+
+        Assert.Null(error);
+        Assert.Equal(expectedBytes, sizeBytes);
+    }
+
+    [Fact]
+    public void TryParseSizeBytes_BadUnit_Fails() {
+        Assert.False(CommandKit.TryParseSizeBytes("1XB", out _, out var error));
+
+        Assert.NotNull(error);
+    }
+
+    [Fact]
+    public void CommonAncestor_SiblingProjects_Parent() {
+        var ancestor = CommandKit.CommonAncestor([@"D:\Work\P1", @"D:\Work\P2"]);
+
+        Assert.Equal(@"D:\Work", ancestor);
+    }
+
+    [Fact]
+    public void CommonAncestor_DifferentDrives_Null() {
+        Assert.Null(CommandKit.CommonAncestor([@"C:\P1", @"D:\P2"]));
+    }
+
+    [Fact]
+    public void IsDriveRoot_DriveRoot_True() {
+        Assert.True(CommandKit.IsDriveRoot(@"C:\"));
+        Assert.False(CommandKit.IsDriveRoot(Path.Combine(_root, "sub")));
+    }
+}

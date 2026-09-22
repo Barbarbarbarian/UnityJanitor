@@ -155,4 +155,28 @@ public class DuplicateFileScannerTests : IDisposable {
         Assert.Equal(1, group.AlreadyLinkedCount);
         Assert.Equal("shared".Length, result.SavableBytes);
     }
+
+    [Fact]
+    public async Task Scan_MinSizeBytes_FiltersSmallFiles() {
+        WriteFile(_root, "big1.bin", new string('A', 100));
+        WriteFile(_root, "big2.bin", new string('A', 100));
+        WriteFile(_root, "small1.txt", "tiny");
+        WriteFile(_root, "small2.txt", "tiny");
+
+        var result = await DuplicateFileScanner.ScanAsync(_root, new DuplicateScanOptions { MinSizeBytes = 50 });
+
+        var group = Assert.Single(result.Groups);
+        Assert.Equal(2, group.Paths.Count);
+        Assert.All(group.Paths, p => Assert.EndsWith(".bin", p));
+    }
+
+    [Fact]
+    public async Task Scan_MinSizeBytes_Zero_KeepsEverything() {
+        WriteFile(_root, "s1.txt", "tiny");
+        WriteFile(_root, "s2.txt", "tiny");
+
+        var result = await DuplicateFileScanner.ScanAsync(_root, new DuplicateScanOptions { MinSizeBytes = 0 });
+
+        Assert.Single(result.Groups);
+    }
 }

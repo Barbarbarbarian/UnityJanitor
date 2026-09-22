@@ -1,0 +1,79 @@
+# ujanitor deeper workflows
+
+## Freeing disk space across a drive of Unity projects
+
+```bash
+# 1. Survey: which projects hold how much reclaimable cache
+ujanitor lib scan "D:\UnityProjects"
+
+# 2. Confirm scope with the user, then clean selected projects (permanent)
+ujanitor lib clean "D:\UnityProjects\ProjA" "D:\UnityProjects\ProjB" --execute
+
+# 3. Same but recoverable (slower for huge Libraries; fills the recycle bin)
+ujanitor lib clean "D:\UnityProjects\ProjA" --execute --recycle-bin
+```
+
+`lib clean` derives its targets from project structure (Library + Temp/Logs/
+obj/UserSettings) — it can never touch Assets, Packages or ProjectSettings.
+Narrow the target set with `--include logs` or `--include none` (Library only).
+
+## Finding and reclaiming duplicate content
+
+```bash
+# Always filter by size on big trees; the tool refuses whole-drive scans without it
+ujanitor dup scan "D:\AssetsLibrary" --min-size 10MB --out "D:\dup-report.json"
+
+# Review groups (keeper = alphabetically first path), then with user consent:
+ujanitor dup link "D:\AssetsLibrary" --min-size 10MB --execute
+```
+
+The link protocol per file: identity check (already-linked is a no-op) → move
+original to `<file>.bak` → create the NTFS hardlink → verify → delete the
+`.bak`; on failure it restores the original, and if even the restore fails the
+`.bak` is left in place and the error message says where it is. Re-running is
+idempotent. `.svn`, `.git`, `Library` and friends are excluded by default —
+never add version-control internals to `--exclude`'s opposite (there is no
+opt-in for them, by design).
+
+## Comparing two checkouts of a project
+
+```bash
+ujanitor diff "D:\Work\MyGame" "E:\Archive\MyGame-2026-06" --json
+```
+
+Read the four statuses as: `onlyInA/onlyInB` = added or removed assets,
+`moved` = same GUID lives at a different path (renamed/moved in one side),
+`changed` = same path, different content (check `contentEqual` on `moved`
+entries to see whether a move also modified the file).
+
+## Duplicate GUID triage inside one project
+
+```bash
+ujanitor guid "D:\Work\MyGame"
+```
+
+- `different` — two assets share a GUID but differ in content: Unity will
+  randomly drop one; resolve before opening the project in the Editor.
+- `missingFile` — a `.meta` remains but its asset is gone: safe to delete the
+  stray `.meta` (with user confirmation).
+- `folder` — duplicated folder GUID, usually from a bad copy of a package.
+- `identical` — harmless copies of the same content (good hardlink targets,
+  see `dup link`).
+
+## Archiving before cleanup or handoff
+
+```bash
+# One zip per project (default): Library and caches excluded automatically
+ujanitor archive "D:\Work\ProjA" -o "E:\Handoff"
+
+# Everything under one root into one zip, keeping loose files too
+ujanitor archive "D:\Work\ProjA" "D:\Work\ProjB" -o "E:\Handoff" --single
+
+# Version-control ignore rules (svn:ignore / .gitignore whole names) are
+# merged into the exclude set automatically; add more with --exclude
+ujanitor archive "D:\Work\ProjA" -o "E:\Handoff" --exclude "Screenshots"
+```
+
+Hardlinks and junctions inside the project are materialized into real content
+in the zip, so the recipient gets a self-contained project. Zip names carry a
+timestamp (`ProjA_20260922_1930.zip`); re-running never overwrites.

@@ -84,8 +84,9 @@ internal static class Filesystem {
                 IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero);
             if (handle.IsInvalid)
                 return null;
+            // 泛型 SizeOf 是 AOT 安全重载；Type 版带 RequiresDynamicCode，CLI 的 NativeAOT 发布会告警
             if (!GetFileInformationByHandleEx(handle, FileIdInfoClass, out var info,
-                    (uint)Marshal.SizeOf(typeof(FILE_ID_INFO))))
+                    (uint)Marshal.SizeOf<FILE_ID_INFO>()))
                 return null;
             return $"{info.VolumeSerialNumber:X16}-{info.FileId.LowPart:X16}{info.FileId.HighPart:X16}";
         }

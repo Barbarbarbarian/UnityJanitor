@@ -25,6 +25,9 @@ public sealed class DuplicateScanOptions {
         [".svn", ".git", "Library", "Temp", "obj", "bin", "Logs", "UserSettings"];
 
     public IReadOnlyList<string> ExcludedDirectories { get; init; } = DefaultExcludedDirectories;
+
+    /// <summary>小于该字节数的文件不参与扫描（默认 0 = 不过滤）。整盘扫描时用它做负担闸门，跳过海量小文件。</summary>
+    public long MinSizeBytes { get; init; }
 }
 
 /// <summary>单个文件的硬链接替换结果。AlreadyLinked 为 true 表示执行前已互为硬链接（零释放的空操作）。</summary>

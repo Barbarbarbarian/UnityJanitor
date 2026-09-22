@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\UnityJanitor.Core\UnityJanitor.Core.csproj" />
+    <ProjectReference Include="..\UnityJanitor.Cli\UnityJanitor.Cli.csproj" />
   </ItemGroup>
 
 </Project>

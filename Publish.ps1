@@ -34,9 +34,17 @@ if ($Version -match '^v?\d+\.\d+\.\d+$') {
 # 发布其他平台产物无意义，不做 RID 自动检测。
 $rid = 'win-x64'
 
-# 单项目：Avalonia 不支持 Native AOT，走 self-contained 单文件（非 AOT）
+# 两个产物、两种发布形态：GUI 走 self-contained 单文件（Avalonia 不支持 Native AOT）；
+# CLI 走 Native AOT（agent 高频短命调用，冷启动几十毫秒）
 $projects = @(
-    @{ Name = 'UnityJanitor.App'; Path = 'UnityJanitor.App/UnityJanitor.App.csproj'; Exe = 'UnityJanitor'; Tfm = 'net8.0' }
+    @{
+        Name = 'UnityJanitor.App'; Path = 'UnityJanitor.App/UnityJanitor.App.csproj'; Exe = 'UnityJanitor'; Tfm = 'net8.0'
+        Aot  = $false
+    },
+    @{
+        Name = 'UnityJanitor.Cli'; Path = 'UnityJanitor.Cli/UnityJanitor.Cli.csproj'; Exe = 'ujanitor'; Tfm = 'net8.0'
+        Aot  = $true
+    }
 )
 
 $publishDir    = Join-Path $root 'Publish'
@@ -49,6 +57,15 @@ $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $successCount = 0
 $failCount = 0
 
+# ── 发布闸门：全量测试（含 Skill ↔ CLI 契约漂移检查），红了就不发 ──
+Write-Host "=== 测试闸门 ===" -ForegroundColor Cyan
+dotnet test (Join-Path $root 'UnityJanitor.Tests/UnityJanitor.Tests.csproj') `
+    -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true --nologo -v quiet
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "测试未通过，中止发布"
+    exit 1
+}
+
 Write-Host "=== $rid ===" -ForegroundColor Cyan
 
 foreach ($proj in $projects) {
@@ -58,9 +75,18 @@ foreach ($proj in $projects) {
     Write-Host "  发布 $label ..." -NoNewline
 
     try {
-        dotnet publish $projPath -c Release -r $rid --self-contained true `
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
-            --nologo -v quiet 2>$null
+        # 离线容忍：nuget.org 不可达时用全局缓存完成还原（本机常态），不影响正常网络环境
+        if ($proj.Aot) {
+            dotnet publish $projPath -c Release -r $rid -p:PublishAot=true `
+                -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true `
+                --nologo -v quiet 2>$null
+        }
+        else {
+            dotnet publish $projPath -c Release -r $rid --self-contained true `
+                -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+                -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true `
+                --nologo -v quiet 2>$null
+        }
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet publish 返回退出码 $LASTEXITCODE"
         }
@@ -93,12 +119,39 @@ foreach ($proj in $projects) {
     }
 }
 
+# ── 组装 ujanitor_skill：skill 文件夹本身即分发单元（SKILL.md + references + bin）──
+if ($failCount -eq 0) {
+    Write-Host "  组装 ujanitor_skill ..." -NoNewline
+    try {
+        $skillSource = Join-Path $root 'Skill'
+        $cliExe = Join-Path $root 'UnityJanitor.Cli/bin/Release/net8.0/win-x64/publish/ujanitor.exe'
+        if (-not (Test-Path $cliExe)) {
+            throw "未找到 CLI 产物: $cliExe"
+        }
+        foreach ($dest in @($ridVersionDir, $ridLatestDir)) {
+            $skillDest = Join-Path $dest 'ujanitor_skill'
+            New-Item -ItemType Directory -Path (Join-Path $skillDest 'bin') -Force | Out-Null
+            New-Item -ItemType Directory -Path (Join-Path $skillDest 'references') -Force | Out-Null
+            Copy-Item (Join-Path $skillSource 'SKILL.md') $skillDest -Force
+            Copy-Item (Join-Path $skillSource 'references/*.md') (Join-Path $skillDest 'references') -Force
+            Copy-Item $cliExe (Join-Path $skillDest 'bin') -Force
+        }
+        Write-Host " OK" -ForegroundColor Green
+    }
+    catch {
+        Write-Host " 失败" -ForegroundColor Red
+        Write-Host "    $_" -ForegroundColor Red
+        $failCount++
+    }
+}
+
 $stopwatch.Stop()
 
 Write-Host "`n--- 构建摘要 ---" -ForegroundColor Yellow
 Write-Host "  版本:   $Version"
 Write-Host "  RID:    $rid"
 Write-Host "  成功:   $successCount"
+Write-Host "  Skill:  $ridVersionDir/ujanitor_skill"
 if ($failCount -gt 0) {
     Write-Host "  失败:   $failCount" -ForegroundColor Red
 }

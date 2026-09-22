@@ -140,4 +140,21 @@ public class ProjectComparerTests : IDisposable {
         // 最终结果包含全部三类
         Assert.Equal(result.Entries.Select(e => e.Guid).ToHashSet(StringComparer.OrdinalIgnoreCase), reportedGuids.Append("00000000000000000000000000000002").ToHashSet(StringComparer.OrdinalIgnoreCase));
     }
+
+    [Fact]
+    public async Task Diff_DuplicateGuidIdenticalInBoth_StaleStreamEntryRetracted() {
+        // 回归：同 GUID 多资源两边完全一致时，流式比对早先基于不完整成员集上报的
+        // 临时 Moved/Changed 必须在后续成员到来后撤回，不得留进最终结果
+        const string guid = "00000000000000000000000000000009";
+        CreateAsset(_projectA, "Assets/a.png", guid, "same");
+        CreateAsset(_projectA, "Assets/d.png", guid, "same");
+        CreateAsset(_projectB, "Assets/a.png", guid, "same");
+        CreateAsset(_projectB, "Assets/d.png", guid, "same");
+
+        var result = await ProjectComparer.DiffAsync(_projectA, _projectB);
+
+        Assert.Empty(result.Entries);
+        Assert.Equal(1, result.GuidsCompared);
+        Assert.Equal(1, result.IdenticalCount);
+    }
 }

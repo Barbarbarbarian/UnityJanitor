@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UnityJanitor.Tests", "Unity
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UnityJanitor.App", "UnityJanitor.App\UnityJanitor.App.csproj", "{B62D0EF2-A20E-431B-A3FC-0DB6364C98C0}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UnityJanitor.Cli", "UnityJanitor.Cli\UnityJanitor.Cli.csproj", "{F78725A0-ED25-4909-BAB7-97885360BEB3}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,6 +57,18 @@ Global
 		{B62D0EF2-A20E-431B-A3FC-0DB6364C98C0}.Release|x64.Build.0 = Release|Any CPU
 		{B62D0EF2-A20E-431B-A3FC-0DB6364C98C0}.Release|x86.ActiveCfg = Release|Any CPU
 		{B62D0EF2-A20E-431B-A3FC-0DB6364C98C0}.Release|x86.Build.0 = Release|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Debug|x64.Build.0 = Debug|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Debug|x86.Build.0 = Debug|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Release|x64.ActiveCfg = Release|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Release|x64.Build.0 = Release|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Release|x86.ActiveCfg = Release|Any CPU
+		{F78725A0-ED25-4909-BAB7-97885360BEB3}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

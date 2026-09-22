@@ -96,7 +96,11 @@ public static class ProjectComparer {
                 Emit(metaB.Guid, new ProjectDiffEntry(ProjectDiffStatus.Changed, metaB.Guid, relA, relB,
                     false, TotalSize(listA), TotalSize(listB)));
             }
-            // 路径与内容都一致：不产出差异条目（理论边缘：早期成员不一致后来变一致，由完成时的对账移除）
+            else {
+                // 路径与内容都一致：撤回早先基于不完整 B 侧成员集上报的临时差异（如 Moved），
+                // 否则过期条目会留到最终结果里（流式结论必须以最后一次比对为准）
+                entries.Remove(metaB.Guid);
+            }
         }, progress, ct);
 
         // 仅 A 有：B 扫描结束后才能确定

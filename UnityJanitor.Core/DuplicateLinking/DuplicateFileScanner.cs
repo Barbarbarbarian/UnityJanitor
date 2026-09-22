@@ -29,7 +29,7 @@ public static class DuplicateFileScanner {
         IProgress<DuplicateFileGroup>? groupProgress,
         CancellationToken ct) {
         // ── 阶段一：只枚举路径与大小（元数据操作，不读内容）──
-        var files = EnumerateFiles(root, options.ExcludedDirectories, progress, ct);
+        var files = EnumerateFiles(root, options.ExcludedDirectories, options.MinSizeBytes, progress, ct);
 
         // ── 阶段二：仅对大小相同的文件并行计算哈希；桶按大小降序，最有价值的组最早发现 ──
         var buckets = files.GroupBy(f => f.Size)
@@ -96,6 +96,7 @@ public static class DuplicateFileScanner {
     static List<(string Path, long Size)> EnumerateFiles(
         string root,
         IReadOnlyList<string> excludedDirectories,
+        long minSizeBytes,
         IProgress<ScanProgress>? progress,
         CancellationToken ct) {
         var excluded = new HashSet<string>(excludedDirectories, StringComparer.OrdinalIgnoreCase);
@@ -119,6 +120,8 @@ public static class DuplicateFileScanner {
             // 必须用非递归枚举：目录排除靠栈手动剪枝，递归枚举会绕过排除并造成文件重复计数
             foreach (var file in new DirectoryInfo(dir).EnumerateFiles("*", Filesystem.TraverseOptions)) {
                 try {
+                    if (file.Length < minSizeBytes)
+                        continue;
                     files.Add((file.FullName, file.Length));
                 }
                 catch (IOException) { /* 枚举与取大小之间被删除/无权限，跳过 */ }
