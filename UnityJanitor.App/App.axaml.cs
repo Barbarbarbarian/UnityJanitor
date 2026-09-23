@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using UnityJanitor.App.ViewModels;
@@ -21,8 +23,15 @@ public partial class App : Application {
             e.Handled = true;
         };
 
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow { DataContext = new MainWindowViewModel() };
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) {
+            // 窗口/任务栏图标；exe 文件图标由 csproj 的 ApplicationIcon 嵌入，两者来源同一次生成。
+            // avares URI 的主机名是 AssemblyName（UnityJanitor），不是项目名 UnityJanitor.App
+            using var iconStream = AssetLoader.Open(new Uri("avares://UnityJanitor/Assets/icon_256.png"));
+            desktop.MainWindow = new MainWindow {
+                DataContext = new MainWindowViewModel(),
+                Icon = new WindowIcon(iconStream),
+            };
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }
