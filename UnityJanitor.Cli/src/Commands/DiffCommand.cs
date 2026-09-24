@@ -30,7 +30,7 @@ internal static class DiffCommand {
             return writer.Fail(errorB, null, CliExitCodes.UsageError);
         }
         try {
-            var result = await ProjectComparer.DiffAsync(rootA, rootB, ctx.CreateScanProgress("diff", "differences"), null, ctx.Ct)
+            var result = await ProjectComparer.DiffAsync(rootA, rootB, ctx.CreateDiffProgress(), null, ctx.Ct)
                 .ConfigureAwait(false);
             return writer.Report(
                 result,

@@ -95,7 +95,9 @@ ujanitor archive "D:\Games\ProjA" -o "E:\Archives" --single
 ## Reading output
 
 - stdout carries the data (text lines or, with `--json`, one JSON document);
-  progress and chatter go to stderr — parse stdout only.
+  progress and chatter go to stderr — parse stdout only. Progress lines carry
+  a phase label plus `done/total` with a percentage where the total is known
+  and elapsed time, e.g. `[diff] comparing 256/400 (64%), 7 differences, 4s elapsed`.
 - Text output caps at 50 item lines and prints an escape-hatch line telling
   you how to get everything (`--out FILE` or `--json`).
 - Field dictionary and JSON shapes per command: `references/OutputReference.md`

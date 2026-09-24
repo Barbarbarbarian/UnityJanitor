@@ -37,6 +37,9 @@ public static class DuplicateFileScanner {
             .OrderByDescending(g => g.Key)
             .ToList();
         var toHash = buckets.SelectMany(g => g).ToList();
+        // 哈希是全流程最重的阶段，总量此刻已知——先报一次分母，观看者才能估计剩余时间
+        if (toHash.Count > 0)
+            progress?.Report(new ScanProgress($"待哈希 {toHash.Count} 个文件", 0, toHash.Count));
         var hashByPath = new ConcurrentDictionary<string, string>();
         var membersByHash = new ConcurrentDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         // FileId 查询结果按路径缓存：组更新会反复重算成员身份，避免对同一路径重复打开句柄
@@ -75,7 +78,7 @@ public static class DuplicateFileScanner {
                     groupProgress?.Report(Enrich(hash, bucket.Key, current));
                 int doneNow = Interlocked.Increment(ref done);
                 if (doneNow % 32 == 1 || doneNow == toHash.Count)
-                    progress?.Report(new ScanProgress($"正在计算哈希（{doneNow}/{toHash.Count}）", doneNow));
+                    progress?.Report(new ScanProgress($"正在计算哈希（{doneNow}/{toHash.Count}）", doneNow, toHash.Count));
             });
         }
 

@@ -28,30 +28,56 @@ public sealed record ProjectDiffResult(
     int GuidsCompared,
     int IdenticalCount);
 
+/// <summary>diff 的执行阶段：枚举两个工程的 meta 后进入比对，最后对账「仅 A 有」。</summary>
+public enum DiffPhase {
+    EnumeratingA,
+    EnumeratingB,
+    Comparing,
+    Finalizing,
+}
+
+/// <summary>
+/// diff 的分阶段进度。枚举期 Total=0（树遍历总量未知，只给递增计数）；
+/// 比对期 Total 为 B 侧 meta 总数——分母确定，观看者能算出还剩多久。
+/// Differences 为当前已确认条数（含会被撤回的临时结论），以最终结果为准。
+/// </summary>
+public sealed record DiffProgress(DiffPhase Phase, int Done, int Total, int Differences);
+
 /// <summary>
 /// 按 GUID 对比两个 Unity 工程的资源差异。
 /// 旧工具 UnityProjectDiff 的重写版：同工程内 GUID 重复不再抛异常（GroupBy 安全分组），而是作为多条路径参与对比。
-/// 流程：先扫完 A，随后流式扫描 B——B 的每个 meta 一解析到就与 A 比对，确认的差异立即经 entryProgress 上报，
-/// 不必等全工程扫完；"仅 A 有"依赖 B 的完整结果，在 B 扫描结束后一次性产出并包含在返回值中。
+/// 流程：枚举 A → 完整枚举 B（元数据快扫）→ 逐条比对（重活：内容哈希都在这阶段，分母已知）→ 对账仅 A 有。
+/// 先枚举完 B 再比对是刻意的：拿不到 B 总量就没法给出比对百分比，而枚举远快于比对，代价可忽略；
+/// 比对期每确认一条差异仍立即经 entryProgress 上报（GUI 增量显示不受影响）。
 /// 上报的条目是临时结论（同 GUID 更多成员到来时会被更新），以最终返回值为准。
 /// </summary>
 public static class ProjectComparer {
     public static async Task<ProjectDiffResult> DiffAsync(
         string projectRootA,
         string projectRootB,
-        IProgress<ScanProgress>? progress = null,
+        IProgress<DiffProgress>? progress = null,
         IProgress<ProjectDiffEntry>? entryProgress = null,
         CancellationToken ct = default) {
-        var metasA = await MetaScanner.ScanAsync(projectRootA, progress, ct).ConfigureAwait(false);
-        return await Task.Run(() => CompareStreaming(projectRootA, metasA, projectRootB, progress, entryProgress, ct), ct)
+        progress?.Report(new DiffProgress(DiffPhase.EnumeratingA, 0, 0, 0));
+        var metasA = await MetaScanner.ScanAsync(projectRootA, Adapt(DiffPhase.EnumeratingA, progress), ct).ConfigureAwait(false);
+        return await Task.Run(() => Compare(projectRootA, metasA, projectRootB, progress, entryProgress, ct), ct)
             .ConfigureAwait(false);
     }
 
-    static ProjectDiffResult CompareStreaming(
+    /// <summary>把共享的 meta 扫描计数适配成 diff 阶段进度（枚举期 Total 未知保持 0）。</summary>
+    static IProgress<ScanProgress>? Adapt(DiffPhase phase, IProgress<DiffProgress>? progress) =>
+        progress is null ? null : new PhaseAdapter(phase, progress);
+
+    sealed class PhaseAdapter(DiffPhase phase, IProgress<DiffProgress> target) : IProgress<ScanProgress> {
+        public void Report(ScanProgress value) =>
+            target.Report(new DiffProgress(phase, value.ProjectsFound, value.Total, 0));
+    }
+
+    static ProjectDiffResult Compare(
         string rootA,
         IReadOnlyList<MetaFileInfo> metasA,
         string rootB,
-        IProgress<ScanProgress>? progress,
+        IProgress<DiffProgress>? progress,
         IProgress<ProjectDiffEntry>? entryProgress,
         CancellationToken ct) {
         var byGuidA = metasA.GroupBy(m => m.Guid, StringComparer.OrdinalIgnoreCase)
@@ -60,17 +86,18 @@ public static class ProjectComparer {
         var entries = new Dictionary<string, ProjectDiffEntry>(StringComparer.OrdinalIgnoreCase);
         // A 侧文件会被同一 GUID 的多次到达反复比对，缓存哈希避免重复读盘
         var hashCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        int reported = 0;
 
         void Emit(string guid, ProjectDiffEntry entry) {
             entries[guid] = entry;
             entryProgress?.Report(entry);
-            reported++;
-            if (reported % 16 == 1)
-                progress?.Report(new ScanProgress($"已发现 {reported} 条差异", reported));
         }
 
-        MetaScanner.ScanCore(rootB, metaB => {
+        progress?.Report(new DiffProgress(DiffPhase.EnumeratingB, 0, 0, 0));
+        var metasB = MetaScanner.ScanCore(rootB, onMeta: null, Adapt(DiffPhase.EnumeratingB, progress), ct);
+        progress?.Report(new DiffProgress(DiffPhase.Comparing, 0, metasB.Count, 0));
+
+        int compared = 0;
+        foreach (var metaB in metasB) {
             ct.ThrowIfCancellationRequested();
             if (!byGuidB.TryGetValue(metaB.Guid, out var listB))
                 byGuidB[metaB.Guid] = listB = [metaB];
@@ -82,27 +109,33 @@ public static class ProjectComparer {
                 // 仅 B 有：B 侧同 GUID 更多成员到来时整组更新再上报
                 Emit(metaB.Guid, new ProjectDiffEntry(ProjectDiffStatus.OnlyInB, metaB.Guid,
                     [], RelativePaths(rootB, listB), null, 0, TotalSize(listB)));
-                return;
-            }
-
-            var relA = RelativePaths(rootA, listA);
-            var relB = RelativePaths(rootB, listB);
-            bool samePaths = relA.SequenceEqual(relB, StringComparer.OrdinalIgnoreCase);
-            if (!samePaths) {
-                Emit(metaB.Guid, new ProjectDiffEntry(ProjectDiffStatus.Moved, metaB.Guid, relA, relB,
-                    ContentSetsEqual(listA, listB, hashCache, ct), TotalSize(listA), TotalSize(listB)));
-            }
-            else if (!ContentSetsEqual(listA, listB, hashCache, ct)) {
-                Emit(metaB.Guid, new ProjectDiffEntry(ProjectDiffStatus.Changed, metaB.Guid, relA, relB,
-                    false, TotalSize(listA), TotalSize(listB)));
             }
             else {
-                // 路径与内容都一致：撤回早先基于不完整 B 侧成员集上报的临时差异（如 Moved），
-                // 否则过期条目会留到最终结果里（流式结论必须以最后一次比对为准）
-                entries.Remove(metaB.Guid);
+                var relA = RelativePaths(rootA, listA);
+                var relB = RelativePaths(rootB, listB);
+                bool samePaths = relA.SequenceEqual(relB, StringComparer.OrdinalIgnoreCase);
+                if (!samePaths) {
+                    Emit(metaB.Guid, new ProjectDiffEntry(ProjectDiffStatus.Moved, metaB.Guid, relA, relB,
+                        ContentSetsEqual(listA, listB, hashCache, ct), TotalSize(listA), TotalSize(listB)));
+                }
+                else if (!ContentSetsEqual(listA, listB, hashCache, ct)) {
+                    Emit(metaB.Guid, new ProjectDiffEntry(ProjectDiffStatus.Changed, metaB.Guid, relA, relB,
+                        false, TotalSize(listA), TotalSize(listB)));
+                }
+                else {
+                    // 路径与内容都一致：撤回早先基于不完整 B 侧成员集上报的临时差异（如 Moved），
+                    // 否则过期条目会留到最终结果里（流式结论必须以最后一次比对为准）
+                    entries.Remove(metaB.Guid);
+                }
             }
-        }, progress, ct);
 
+            compared++;
+            if (compared % 256 == 0)
+                progress?.Report(new DiffProgress(DiffPhase.Comparing, compared, metasB.Count, entries.Count));
+        }
+        progress?.Report(new DiffProgress(DiffPhase.Comparing, compared, metasB.Count, entries.Count));
+
+        progress?.Report(new DiffProgress(DiffPhase.Finalizing, compared, metasB.Count, entries.Count));
         // 仅 A 有：B 扫描结束后才能确定
         foreach (var (guid, listA) in byGuidA) {
             if (!byGuidB.ContainsKey(guid))

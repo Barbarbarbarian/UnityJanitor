@@ -40,6 +40,7 @@ public static class MetaScanner {
             roots.Add(packages);
 
         int visited = 0;
+        int parsed = 0;
         foreach (var root in roots) {
             var dirInfo = new DirectoryInfo(root);
             if (!dirInfo.Exists)
@@ -47,15 +48,17 @@ public static class MetaScanner {
             foreach (var metaPath in dirInfo.EnumerateFiles("*.meta", Filesystem.SizeOptions)) {
                 ct.ThrowIfCancellationRequested();
                 visited++;
-                if (visited % 128 == 0)
-                    progress?.Report(new ScanProgress($"已解析 {visited} 个 meta，当前：{metaPath.FullName}", results.Count));
-
                 var info = ParseMetaFile(metaPath.FullName);
-                if (info == null)
-                    continue;
-                if (collect)
-                    results.Add(info);
-                onMeta?.Invoke(info);
+                if (info != null) {
+                    parsed++;
+                    if (collect)
+                        results.Add(info);
+                    onMeta?.Invoke(info);
+                }
+                // 计数用「已解析」而非 results.Count：流式模式（onMeta 回调）下 results 恒空，
+                // 曾经导致流式消费者的进度恒为 0（CLI 的 guid/diff 进度归零事故）
+                if (visited % 128 == 0)
+                    progress?.Report(new ScanProgress($"已解析 {parsed} 个 meta，当前：{metaPath.FullName}", parsed));
             }
         }
         return results;

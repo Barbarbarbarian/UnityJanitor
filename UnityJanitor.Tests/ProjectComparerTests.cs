@@ -157,4 +157,36 @@ public class ProjectComparerTests : IDisposable {
         Assert.Equal(1, result.GuidsCompared);
         Assert.Equal(1, result.IdenticalCount);
     }
+
+    [Fact]
+    public async Task Diff_ReportsPhasedProgress_WithCompareDenominator() {
+        // 进度契约：阶段单调推进（枚举 A → 枚举 B → 比对 → 收尾），
+        // 比对期 Total = B 侧 meta 总数（分母已知），结束时 Done == Total
+        CreateAsset(_projectA, "Assets/a.cs", "00000000000000000000000000000011", "v1");
+        CreateAsset(_projectA, "Assets/b.cs", "00000000000000000000000000000012", "x");
+        CreateAsset(_projectB, "Assets/a.cs", "00000000000000000000000000000011", "v2");
+        CreateAsset(_projectB, "Assets/b.cs", "00000000000000000000000000000012", "x");
+        CreateAsset(_projectB, "Assets/onlyB.cs", "00000000000000000000000000000013", "y");
+        var reports = new List<DiffProgress>();
+        var progress = new CollectProgress(reports);
+
+        var result = await ProjectComparer.DiffAsync(_projectA, _projectB, progress);
+
+        Assert.NotEmpty(reports);
+        Assert.Equal(DiffPhase.EnumeratingA, reports[0].Phase);
+        Assert.Equal(DiffPhase.Finalizing, reports[^1].Phase);
+        // 阶段不回退：按枚举序应为递增序列
+        Assert.Equal(reports.Select(r => (int)r.Phase).OrderBy(v => v).ToList(),
+            reports.Select(r => (int)r.Phase).ToList());
+
+        var comparing = reports.Where(r => r.Phase == DiffPhase.Comparing).ToList();
+        Assert.NotEmpty(comparing);
+        Assert.All(comparing, r => Assert.Equal(3, r.Total)); // B 侧 3 个 meta
+        Assert.Equal(3, comparing[^1].Done);                   // 结束时 Done == Total
+        Assert.Equal(result.Entries.Count, comparing[^1].Differences);
+    }
+
+    sealed class CollectProgress(List<DiffProgress> sink) : IProgress<DiffProgress> {
+        public void Report(DiffProgress value) => sink.Add(value);
+    }
 }

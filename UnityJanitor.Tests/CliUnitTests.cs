@@ -1,7 +1,9 @@
 using UnityJanitor.Cli;
 using UnityJanitor.Cli.Output;
+using UnityJanitor.Core;
 using UnityJanitor.Core.BuildScanning;
 using UnityJanitor.Core.LibraryCleaning;
+using UnityJanitor.Core.MetaScanning;
 using Xunit;
 
 namespace UnityJanitor.Tests;
@@ -192,6 +194,43 @@ public class CliUnitTests : IDisposable {
         Assert.Contains("svn", report.Items.Single(l => l.Contains(@"D:\P1")));
         // 无版本控制必须显式写 No VCS，「没有」和「没显示」不可混淆
         Assert.Contains("No VCS", report.Items.Single(l => l.Contains(@"D:\P2")));
+    }
+
+    // ── 进度行渲染契约：阶段 + 分母/百分比 + 耗时 ────────────────────
+
+    [Fact]
+    public void ScanProgress_WithTotal_RendersFractionPercentElapsed() {
+        var err = new StringWriter();
+        var ctx = new CliContext(new StringWriter(), err, Json: false, OutFile: null, Progress: true, Ct: CancellationToken.None);
+
+        ctx.CreateScanProgress("dup", "files hashed")!.Report(new ScanProgress("msg", 100, 400));
+
+        var line = err.ToString().Trim();
+        Assert.StartsWith("[dup] 100/400 files hashed (25%), ", line);
+        Assert.EndsWith("elapsed", line);
+    }
+
+    [Fact]
+    public void ScanProgress_WithoutTotal_RendersPlainCounter() {
+        var err = new StringWriter();
+        var ctx = new CliContext(new StringWriter(), err, Json: false, OutFile: null, Progress: true, Ct: CancellationToken.None);
+
+        ctx.CreateScanProgress("find", "projects found")!.Report(new ScanProgress("msg", 12));
+
+        Assert.Equal("[find] 12 projects found, 0s elapsed", err.ToString().Trim());
+    }
+
+    [Fact]
+    public void DiffProgress_Comparing_RendersPhasePercentAndDifferences() {
+        var err = new StringWriter();
+        var ctx = new CliContext(new StringWriter(), err, Json: false, OutFile: null, Progress: true, Ct: CancellationToken.None);
+
+        ctx.CreateDiffProgress()!.Report(new DiffProgress(DiffPhase.Comparing, 50, 200, 7));
+        ctx.CreateDiffProgress()!.Report(new DiffProgress(DiffPhase.EnumeratingB, 9200, 0, 0));
+
+        var lines = err.ToString().Trim().Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        Assert.Equal("[diff] comparing 50/200 (25%), 7 differences, 0s elapsed", lines[0]);
+        Assert.Equal("[diff] enumerating B: 9200 assets, 0s elapsed", lines[1]);
     }
 
     // ── 参数解析件 ───────────────────────────────────────────────────

@@ -46,10 +46,18 @@ public partial class ProjectDiffViewModel : ViewModelBase {
         Entries.Clear();
         var itemsByGuid = new Dictionary<string, ProjectDiffEntryItemViewModel>();
         int arrived = 0;
-        // 扫描阶段的消息只在还没有结果出来时显示，避免覆盖实时计数
-        var phaseProgress = new Progress<ScanProgress>(p => {
-            if (arrived == 0)
-                StatusText = p.Message;
+        // 阶段消息只在还没有结果出来时显示，避免覆盖实时计数
+        var phaseProgress = new Progress<DiffProgress>(p => {
+            if (arrived > 0)
+                return;
+            StatusText = p.Phase switch {
+                DiffPhase.EnumeratingA => $"正在扫描工程 A：已解析 {p.Done} 个资源",
+                DiffPhase.EnumeratingB => $"正在扫描工程 B：已解析 {p.Done} 个资源",
+                DiffPhase.Comparing => p.Total > 0
+                    ? $"正在比对：{p.Done}/{p.Total}（{(p.Done >= p.Total ? 100 : Math.Min(99, p.Done * 100 / p.Total))}%），已发现 {p.Differences} 条差异"
+                    : $"正在比对：{p.Done} 项，已发现 {p.Differences} 条差异",
+                _ => "正在汇总仅 A 侧有的差异…",
+            };
         });
         // B 扫描过程中每确认一条差异立即上列表；"仅 A 有"要等 B 扫完才能判定，完成时对账补齐
         var entryProgress = new Progress<ProjectDiffEntry>(entry => {
