@@ -1,0 +1,12 @@
+* text=auto
+
+# Binaries
+*.png binary
+*.ico binary
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.pdb binary
+*.snk binary
+*.pfx binary

@@ -1,0 +1,24 @@
+# Build outputs
+[Bb]in/
+[Oo]bj/
+Publish/
+
+# Rider / Visual Studio
+.idea/
+.vs/
+*.user
+*.suo
+
+# Test artifacts
+TestResults/
+*.trx
+
+# Legacy SVN working copy (company era, kept for reference only)
+.svn/
+
+# ZCode local session state
+.zcode/
+
+# OS
+Thumbs.db
+Desktop.ini

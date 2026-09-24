@@ -59,4 +59,4 @@ agent 也可以直接把 `bin` 加入 PATH 使用。
 发布前强制跑全量测试（含 Skill ↔ CLI 契约一致性检查），产物：GUI 单文件 exe +
 `ujanitor.exe`（NativeAOT）+ 组装好的 `ujanitor_skill/`，输出到版本目录与 `Publish/Latest`。
 
-版本控制使用 SVN（不使用 git）。首次提交前请将 `bin`、`obj` 加入 svn:ignore。
+版本控制使用 git（GitHub 私有仓库 `Barbarbarbarian/UnityJanitor`）；构建产物由 `.gitignore` 排除。
