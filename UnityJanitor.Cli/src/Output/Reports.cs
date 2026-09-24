@@ -2,6 +2,7 @@ using UnityJanitor.Core.Archiving;
 using UnityJanitor.Core.BuildScanning;
 using UnityJanitor.Core.DuplicateLinking;
 using UnityJanitor.Core.LibraryCleaning;
+using UnityJanitor.Core.ProjectDiscovery;
 
 namespace UnityJanitor.Cli.Output;
 
@@ -21,6 +22,8 @@ public sealed record LibCleanReport(
     IReadOnlyList<EntryDeleteResult>? Results);
 
 public sealed record BuildScanReport(string Root, int Depth, IReadOnlyList<UnityBuildEntry> Builds);
+
+public sealed record FindReport(IReadOnlyList<string> Roots, int Depth, bool LibrarySizes, IReadOnlyList<DiscoveredProject> Projects);
 
 public sealed record DupLinkReport(DuplicateScanResult Scan, IReadOnlyList<HardLinkResult>? Results);
 

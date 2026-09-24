@@ -63,6 +63,7 @@ public partial class SkillManifestTests {
         using var cancelSource = new CancellationTokenSource();
         var overrides = new CommandKit.GlobalOverrides(false, null, false);
         var root = new RootCommand("test");
+        root.Subcommands.Add(FindCommand.Create(cancelSource, overrides));
         root.Subcommands.Add(LibCommand.Create(cancelSource, overrides));
         root.Subcommands.Add(BuildCommand.Create(cancelSource, overrides));
         root.Subcommands.Add(GuidCommand.Create(cancelSource, overrides));

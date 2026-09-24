@@ -18,6 +18,7 @@ namespace UnityJanitor.Cli.Output;
 [JsonSerializable(typeof(LibScanReport))]
 [JsonSerializable(typeof(LibCleanReport))]
 [JsonSerializable(typeof(BuildScanReport))]
+[JsonSerializable(typeof(FindReport))]
 [JsonSerializable(typeof(IReadOnlyList<DuplicateGuidGroup>))]
 [JsonSerializable(typeof(ProjectDiffResult))]
 [JsonSerializable(typeof(DuplicateScanResult))]

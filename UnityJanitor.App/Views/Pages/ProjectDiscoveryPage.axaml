@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+             x:Class="UnityJanitor.App.Views.Pages.ProjectDiscoveryPage"
+             x:DataType="pages:ProjectDiscoveryViewModel">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="4">
+
+        <!-- 参数区 -->
+        <StackPanel Grid.Row="0" Spacing="10" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                <TextBlock Grid.Column="0" Text="根目录：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding RootDirectory, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="要盘点的目录，例如 D:\Projects；扫整盘可直接输入盘符，如 D:\" />
+                <Button Grid.Column="2" Content="浏览…" Click="OnBrowseClick" Margin="0,0,8,0" />
+                <TextBlock Grid.Column="3" Text="深度：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox Grid.Column="4" MinWidth="64"
+                          ItemsSource="{x:Static pages:ProjectDiscoveryViewModel.DepthChoices}"
+                          SelectedItem="{Binding Depth, Mode=TwoWay}" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <Button Content="扫描" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="取消" Command="{Binding ScanCancelCommand}" IsVisible="{Binding IsScanning}" />
+            </StackPanel>
+            <TextBlock Text="盘点目录树里的所有 Unity 工程（含从未打开过、还没有 Library 的），读出 Unity 版本、版本控制状态与最近活跃时间。"
+                       FontSize="12" Opacity="0.6" />
+        </StackPanel>
+
+        <!-- 进度与状态 -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="4" />
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 结果列表 -->
+        <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+                <Button Content="全部勾选" Command="{Binding SelectAllCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="清空勾选" Command="{Binding ClearSelectionCommand}" IsEnabled="{Binding !IsBusy}" />
+                <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center" Opacity="0.75" />
+            </StackPanel>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Entries}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="pages:ProjectDiscoveryItemViewModel">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6">
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"
+                                      IsEnabled="{Binding !$parent[ListBox].((pages:ProjectDiscoveryViewModel)DataContext).IsBusy}" />
+                            <StackPanel Spacing="2">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="{Binding VersionText}" FontWeight="SemiBold" MinWidth="130" />
+                                    <TextBlock Text="{Binding ProjectPath}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding DetailText}" FontSize="12" Opacity="0.65"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button Content="打开工程" Command="{Binding OpenProjectCommand}"
+                                    VerticalAlignment="Center" Padding="10,4" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+
+        <!-- 交接操作区：本页只读，勾选的工程交给其他页面继续处理 -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16" Margin="0,10,0,0">
+            <Button Content="带入 Library 清理…" Command="{Binding SendToLibraryCleanCommand}" IsEnabled="{Binding !IsBusy}" />
+            <Button Content="带入归档压缩…" Command="{Binding SendToArchiveCommand}" IsEnabled="{Binding !IsBusy}" />
+            <TextBlock Text="本页只读不做修改；交接会把勾选的工程带入目标页并跳转过去。"
+                       VerticalAlignment="Center" FontSize="12" Opacity="0.6" />
+        </StackPanel>
+    </Grid>
+</UserControl>

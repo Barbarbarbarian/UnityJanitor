@@ -128,6 +128,25 @@ public partial class ArchiveViewModel : ViewModelBase {
             UpdateSelectionSummary();
     }
 
+    /// <summary>
+    /// 工程发现页的交接入口：把选中的工程直接填入列表（不重扫，压缩时才遍历文件）。
+    /// 返回 false 仅表示本页正忙（扫描/压缩中），交接未发生。
+    /// </summary>
+    public bool PrefillFromDiscovery(IReadOnlyList<string> projectPaths) {
+        if (IsBusy)
+            return false;
+        AppLog.Info($"工程发现交接：{projectPaths.Count} 个工程进入归档列表");
+        Entries.Clear();
+        foreach (var path in projectPaths) {
+            var item = new ArchiveProjectItemViewModel(path);
+            item.PropertyChanged += OnItemPropertyChanged;
+            Entries.Add(item);
+        }
+        StatusText = $"已带入 {projectPaths.Count} 个工程（来自工程发现页），确认输出目录后点击「压缩已勾选…」。";
+        UpdateSelectionSummary();
+        return true;
+    }
+
     void UpdateSelectionSummary() {
         var selected = Entries.Where(i => i.IsSelected).ToList();
         SelectionSummary = Entries.Count == 0

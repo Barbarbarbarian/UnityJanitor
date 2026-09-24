@@ -1,6 +1,6 @@
 ---
 name: unity-janitor
-description: Analyze and maintain Unity project disk usage via the ujanitor CLI. Use when users mention Unity Library cleanup, reclaiming Unity disk space, Unity build output folders, duplicate GUID conflicts, comparing two Unity projects, duplicate files or hardlink conversion, or archiving Unity projects. Read-only analysis commands run freely; destructive steps (--execute) and shell deletions require explicit user confirmation first. Not for non-Unity disk cleanup.
+description: Analyze and maintain Unity project disk usage via the ujanitor CLI. Use when users mention finding, listing or surveying Unity projects on disk, Unity Library cleanup, reclaiming Unity disk space, Unity build output folders, duplicate GUID conflicts, comparing two Unity projects, duplicate files or hardlink conversion, or archiving Unity projects. Read-only analysis commands run freely; destructive steps (--execute) and shell deletions require explicit user confirmation first. Not for non-Unity disk cleanup.
 allowed-tools: Bash(ujanitor *), Read, Glob
 ---
 
@@ -38,6 +38,8 @@ Global options, accepted both before and after the subcommand:
 
 ```bash
 # Read-only analysis — run freely
+ujanitor find "D:\" "E:\" --depth 4
+ujanitor find "D:\Games" --library-sizes
 ujanitor lib scan "D:\Games" --depth 3
 ujanitor build "D:\Builds"
 ujanitor guid "D:\Games\MyProject"
@@ -57,6 +59,7 @@ ujanitor archive "D:\Games\ProjA" -o "E:\Archives" --single
 
 | Command | Purpose |
 |---|---|
+| `find <roots...>` | Discover Unity projects under one or more trees: Unity version, Library presence, VCS, last asset write (`--library-sizes` optional) |
 | `lib scan <root>` | List Unity projects under a tree with Library and cache sizes |
 | `lib clean <project...>` | Delete Library + selected caches of the given projects (`--include temp,logs,obj,usersettings` or `none`; `--recycle-bin` optional) |
 | `build <root>` | List Unity build folders (exe + `_Data`) with Unity versions and sizes |
@@ -75,7 +78,7 @@ ujanitor archive "D:\Games\ProjA" -o "E:\Archives" --single
 
 ## Safety rules — follow exactly
 
-1. Read-only commands (`lib scan`, `build`, `guid`, `diff`, `dup scan`) and
+1. Read-only commands (`find`, `lib scan`, `build`, `guid`, `diff`, `dup scan`) and
    `archive`: run directly, no confirmation needed.
 2. `lib clean --execute` and `dup link --execute`: run the preview first
    (same command without `--execute`), show the user what will happen and the

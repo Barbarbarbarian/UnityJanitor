@@ -33,7 +33,7 @@ public static class LibraryCleaner {
                 progress?.Report(new ScanProgress($"正在扫描 {dir}", results.Count));
 
             var libraryPath = Path.Combine(dir, "Library");
-            if (Directory.Exists(libraryPath) && IsUnityProject(dir)) {
+            if (Directory.Exists(libraryPath) && ProjectMarkers.IsUnityProject(dir)) {
                 progress?.Report(new ScanProgress($"正在统计大小 {dir}", results.Count + 1));
                 results.Add(Analyze(dir, libraryPath, options, ct));
                 // 检测到工程后不再深入其子目录：嵌套 Unity 工程极罕见，跳过可避免遍历 Assets
@@ -51,13 +51,6 @@ public static class LibraryCleaner {
         }
 
         return results;
-    }
-
-    internal static bool IsUnityProject(string dir) {
-        if (!Directory.Exists(Path.Combine(dir, "Assets")))
-            return false;
-        return Directory.Exists(Path.Combine(dir, "Packages"))
-            || Directory.Exists(Path.Combine(dir, "ProjectSettings"));
     }
 
     static ProjectCleanEntry Analyze(string projectPath, string libraryPath, LibraryCleanOptions options, CancellationToken ct) {

@@ -6,6 +6,34 @@ never renamed or repurposed). With `--json`, stdout contains exactly one JSON
 document — success shapes below on exit code 0, or
 `{"message": "...", "hint": "..."}` on nonzero exit codes.
 
+## find
+
+Discovery only — no handoff suggestions in the output; orchestration (which
+project goes to `lib clean` / `archive` next) is yours as the agent.
+
+Text: one line per project, sorted by path.
+
+```
+2 Unity project(s) under D:\Games (depth 4):
+D:\Games\P1  Unity 2022.3.10f1  Library 12.3 GB  svn  last asset write 2026-09-01 13:22
+D:\Games\P2  Unity 6000.0.2f1  no Library yet  No VCS  last asset write unknown
+```
+
+JSON: `{ "roots": [...], "depth": 4, "librarySizes": false, "projects": [DiscoveredProject...] }`
+
+DiscoveredProject fields:
+
+- `projectPath` — absolute path of the project root
+- `unityVersion` — from `ProjectSettings/ProjectVersion.txt`, null when unreadable or absent
+- `hasLibrary`, `hasSvn`, `hasGit` — booleans; VCS flags walk parent folders
+  (SVN 1.7+ and Git keep metadata only at the working-copy root)
+- `librarySizeBytes` — null unless `--library-sizes` was passed
+- `assetsLastWriteTime` — mtime of the Assets folder (activity signal)
+
+System folders (`Windows`, `Program Files`, `ProgramData`, `$RECYCLE.BIN`, …)
+are pruned during traversal; explicit roots are never pruned. Folders with a
+`package.json` (Unity editor templates) are skipped.
+
 ## lib scan
 
 Text: one line per project, then nothing else.

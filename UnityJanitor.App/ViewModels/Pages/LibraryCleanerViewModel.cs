@@ -118,6 +118,59 @@ public partial class LibraryCleanerViewModel : ViewModelBase {
             UpdateSelectionSummary();
     }
 
+    /// <summary>
+    /// 工程发现页的交接入口：把选中的工程按本页当前选项统计并填入列表。
+    /// Depth 0 只判定传入的工程根本身；没有 Library 的工程（从未打开）统计不到，计数后向用户说明。
+    /// 返回 false 仅表示本页正忙（扫描/删除中），交接未发生；统计失败也会返回 true 并把错误显示在本页状态栏。
+    /// </summary>
+    public async Task<bool> PrefillFromDiscoveryAsync(IReadOnlyList<string> projectPaths) {
+        if (IsBusy)
+            return false;
+        IsScanning = true;
+        StatusText = "正在统计交接来的工程…";
+        AppLog.Info($"工程发现交接：{projectPaths.Count} 个工程进入 Library 清理统计");
+        var options = new LibraryCleanOptions {
+            Depth = 0,
+            IncludeTemp = IncludeTemp,
+            IncludeLogs = IncludeLogs,
+            IncludeObj = IncludeObj,
+            IncludeUserSettings = IncludeUserSettings,
+        };
+        var progress = new Progress<ScanProgress>(p => StatusText = p.Message);
+        try {
+            var found = new List<ProjectCleanEntry>();
+            int withoutLibrary = 0;
+            foreach (var path in projectPaths) {
+                var entries = await LibraryCleaner.ScanAsync(path, options, progress, CancellationToken.None);
+                if (entries.Count == 0)
+                    withoutLibrary++;
+                found.AddRange(entries);
+            }
+            foreach (var item in Entries)
+                item.PropertyChanged -= OnItemPropertyChanged;
+            Entries.Clear();
+            foreach (var item in found
+                         .OrderByDescending(e => e.TotalSizeBytes)
+                         .Select(e => new LibraryItemViewModel(e))) {
+                item.PropertyChanged += OnItemPropertyChanged;
+                Entries.Add(item);
+            }
+            StatusText = withoutLibrary == 0
+                ? $"已带入 {found.Count} 个工程（来自工程发现页），勾选后点击「删除已勾选…」。"
+                : $"已带入 {found.Count} 个工程，另有 {withoutLibrary} 个没有 Library（无需清理，未列入）。";
+            AppLog.Info($"工程发现交接完成：{found.Count} 个工程，{withoutLibrary} 个无 Library");
+        }
+        catch (Exception ex) {
+            AppLog.Error("工程发现交接统计失败", ex);
+            StatusText = $"交接统计失败：{ex.Message}";
+        }
+        finally {
+            IsScanning = false;
+            UpdateSelectionSummary();
+        }
+        return true;
+    }
+
     void UpdateSelectionSummary() {
         var selected = Entries.Where(i => i.IsSelected).ToList();
         SelectionSummary = selected.Count == 0

@@ -180,6 +180,20 @@ public class CliUnitTests : IDisposable {
         Assert.Equal(2, report.Items.Count(l => l.Contains("link:")));
     }
 
+    [Fact]
+    public void RenderFind_VcsSegment_NeverBlank() {
+        var withVcs = new UnityJanitor.Core.ProjectDiscovery.DiscoveredProject(
+            @"D:\P1", "2022.3.10f1", HasLibrary: true, HasSvn: true, HasGit: false, LibrarySizeBytes: null, AssetsLastWriteTime: DateTime.Now);
+        var withoutVcs = new UnityJanitor.Core.ProjectDiscovery.DiscoveredProject(
+            @"D:\P2", null, HasLibrary: false, HasSvn: false, HasGit: false, LibrarySizeBytes: null, AssetsLastWriteTime: DateTime.MinValue);
+
+        var report = TextRenderers.RenderFind([withVcs, withoutVcs], [@"D:\"], 4);
+
+        Assert.Contains("svn", report.Items.Single(l => l.Contains(@"D:\P1")));
+        // 无版本控制必须显式写 No VCS，「没有」和「没显示」不可混淆
+        Assert.Contains("No VCS", report.Items.Single(l => l.Contains(@"D:\P2")));
+    }
+
     // ── 参数解析件 ───────────────────────────────────────────────────
 
     [Theory]

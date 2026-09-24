@@ -15,8 +15,9 @@ Console.CancelKeyPress += (_, e) => {
     cancelSource.Cancel();
 };
 
-var rootCommand = new RootCommand("Unity project disk maintenance CLI: analysis, Library cleanup, build scanning, GUID duplicate check, project diff, hardlink dedup, archiving");
+var rootCommand = new RootCommand("Unity project disk maintenance CLI: project discovery, analysis, Library cleanup, build scanning, GUID duplicate check, project diff, hardlink dedup, archiving");
 var (effectiveArgs, globalOverrides) = CommandKit.ExtractLeadingGlobal(args);
+rootCommand.Subcommands.Add(FindCommand.Create(cancelSource, globalOverrides));
 rootCommand.Subcommands.Add(LibCommand.Create(cancelSource, globalOverrides));
 rootCommand.Subcommands.Add(BuildCommand.Create(cancelSource, globalOverrides));
 rootCommand.Subcommands.Add(GuidCommand.Create(cancelSource, globalOverrides));

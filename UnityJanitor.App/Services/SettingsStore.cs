@@ -4,6 +4,8 @@ namespace UnityJanitor.App.Services;
 
 /// <summary>跨会话记住的界面参数（各页根目录、深度、勾选项），存于 %APPDATA%\UnityJanitor。</summary>
 public sealed record UiSettings(
+    string DiscoveryRoot = "",
+    int DiscoveryDepth = 4,
     string LibraryRoot = "",
     int LibraryDepth = 3,
     bool LibraryIncludeTemp = true,

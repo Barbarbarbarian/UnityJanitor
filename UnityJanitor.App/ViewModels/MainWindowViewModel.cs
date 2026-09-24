@@ -14,19 +14,32 @@ public partial class MainWindowViewModel : ViewModelBase {
 
     public MainWindowViewModel() {
         var settings = SettingsStore.Load();
+        var discovery = new ProjectDiscoveryViewModel(settings);
+        var library = new LibraryCleanerViewModel(settings);
+        var build = new BuildScanViewModel(settings);
+        var guid = new GuidScanViewModel(settings);
+        var diff = new ProjectDiffViewModel(settings);
+        var linker = new DuplicateLinkViewModel(settings);
+        var archive = new ArchiveViewModel(settings);
         NavItems = new List<NavItem> {
-            new("Library 清理", new LibraryCleanerViewModel(settings)),
-            new("打包目录扫描", new BuildScanViewModel(settings)),
-            new("GUID 重复扫描", new GuidScanViewModel(settings)),
-            new("工程对比", new ProjectDiffViewModel(settings)),
-            new("重复文件 → 硬链接", new DuplicateLinkViewModel(settings)),
-            new("归档压缩", new ArchiveViewModel(settings)),
+            new("工程发现", discovery),
+            new("Library 清理", library),
+            new("打包目录扫描", build),
+            new("GUID 重复扫描", guid),
+            new("工程对比", diff),
+            new("重复文件 → 硬链接", linker),
+            new("归档压缩", archive),
         };
+        // 工程发现是「先扫一下再决定」的入口：交接目标与导航回调在此装配，页面 VM 互不感知
+        discovery.AttachHandoff(
+            library, archive,
+            title => CurrentNavItem = NavItems.FirstOrDefault(n => n.Title == title));
         CurrentNavItem = NavItems[0];
     }
 
     /// <summary>退出前收集各页面参数持久化。</summary>
     public UiSettings CollectSettings() {
+        var discovery = NavItems.Select(i => i.Page).OfType<ProjectDiscoveryViewModel>().FirstOrDefault();
         var library = NavItems.Select(i => i.Page).OfType<LibraryCleanerViewModel>().FirstOrDefault();
         var build = NavItems.Select(i => i.Page).OfType<BuildScanViewModel>().FirstOrDefault();
         var guid = NavItems.Select(i => i.Page).OfType<GuidScanViewModel>().FirstOrDefault();
@@ -34,6 +47,8 @@ public partial class MainWindowViewModel : ViewModelBase {
         var linker = NavItems.Select(i => i.Page).OfType<DuplicateLinkViewModel>().FirstOrDefault();
         var archive = NavItems.Select(i => i.Page).OfType<ArchiveViewModel>().FirstOrDefault();
         return new UiSettings {
+            DiscoveryRoot = discovery?.RootDirectory ?? "",
+            DiscoveryDepth = discovery?.Depth ?? 4,
             LibraryRoot = library?.RootDirectory ?? "",
             LibraryDepth = library?.Depth ?? 3,
             LibraryIncludeTemp = library?.IncludeTemp ?? true,

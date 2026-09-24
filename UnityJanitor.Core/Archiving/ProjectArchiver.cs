@@ -48,7 +48,7 @@ public static class ProjectArchiver {
             if (visited % 64 == 0)
                 progress?.Report(new ScanProgress($"正在扫描 {dir}", results.Count));
 
-            if (Directory.Exists(Path.Combine(dir, "Library")) && LibraryCleaning.LibraryCleaner.IsUnityProject(dir)) {
+            if (Directory.Exists(Path.Combine(dir, "Library")) && ProjectMarkers.IsUnityProject(dir)) {
                 results.Add(dir);
                 continue; // 工程子树不再深入
             }

@@ -1,5 +1,21 @@
 # ujanitor deeper workflows
 
+## Surveying what projects exist before deciding anything
+
+```bash
+# First step of most disk work: what Unity projects are on these disks at all
+ujanitor find "D:\" "E:\" --json
+
+# With Library sizes when the goal is reclaiming space (slower: size walk per project)
+ujanitor find "D:\UnityProjects" --library-sizes --out "D:\survey.json"
+```
+
+`find` reports every Unity project — including never-opened ones without a
+`Library` — with its Unity version, VCS status and last asset write. Use it to
+pick targets, then feed the exact project paths to the module commands below.
+It prints no follow-up suggestions on purpose: the choice of what to do next
+is yours (with the user), not the tool's.
+
 ## Freeing disk space across a drive of Unity projects
 
 ```bash

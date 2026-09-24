@@ -21,6 +21,10 @@
 
         <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" Margin="12">
             <ContentControl.DataTemplates>
+                <DataTemplate x:DataType="pages:ProjectDiscoveryViewModel"
+                              DataType="{x:Type pages:ProjectDiscoveryViewModel}">
+                    <pageViews:ProjectDiscoveryPage />
+                </DataTemplate>
                 <DataTemplate x:DataType="pages:LibraryCleanerViewModel"
                               DataType="{x:Type pages:LibraryCleanerViewModel}">
                     <pageViews:LibraryCleanerPage />

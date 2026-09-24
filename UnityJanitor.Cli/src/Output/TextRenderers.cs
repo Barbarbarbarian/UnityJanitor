@@ -5,6 +5,7 @@ using UnityJanitor.Core.BuildScanning;
 using UnityJanitor.Core.DuplicateLinking;
 using UnityJanitor.Core.LibraryCleaning;
 using UnityJanitor.Core.MetaScanning;
+using UnityJanitor.Core.ProjectDiscovery;
 
 namespace UnityJanitor.Cli.Output;
 
@@ -73,6 +74,35 @@ public static class TextRenderers {
             items.Add($"  -> to remove: rm -rf \"{build.BuildPath}\"");
         }
         return new TextReport(header, items, []);
+    }
+
+    // ── find（工程盘点）─────────────────────────────────────────────
+
+    public static TextReport RenderFind(IReadOnlyList<DiscoveredProject> projects, IReadOnlyList<string> roots, int depth) {
+        var rootsText = string.Join(", ", roots);
+        if (projects.Count == 0) {
+            return new TextReport([$"No Unity projects found under {rootsText} (depth {depth})."], [], []);
+        }
+        var header = new List<string> {
+            $"{projects.Count} Unity project(s) under {rootsText} (depth {depth}):",
+        };
+        return new TextReport(header, projects.Select(RenderDiscoveredProject).ToList(), []);
+    }
+
+    static string RenderDiscoveredProject(DiscoveredProject project) {
+        var segments = new List<string> {
+            project.UnityVersion is { } version ? $"Unity {version}" : "Unity version unknown",
+        };
+        segments.Add(project.LibrarySizeBytes is { } size
+            ? $"Library {ByteFormat.Format(size)}"
+            : project.HasLibrary ? "Library present" : "no Library yet");
+        // 无版本控制不缺省段落：显式写 No VCS，读者无需区分「没有」和「没显示」（2026-09-24 用户要求）
+        var vcs = new List<string>(2);
+        if (project.HasSvn) vcs.Add("svn");
+        if (project.HasGit) vcs.Add("git");
+        segments.Add(vcs.Count > 0 ? string.Join("+", vcs) : "No VCS");
+        segments.Add($"last asset write {FormatDateTime(project.AssetsLastWriteTime)}");
+        return $"{project.ProjectPath}  " + string.Join("  ", segments);
     }
 
     // ── guid ─────────────────────────────────────────────────────────
