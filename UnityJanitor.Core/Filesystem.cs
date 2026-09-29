@@ -28,6 +28,41 @@ internal static class Filesystem {
         return total;
     }
 
+    /// <summary>
+    /// 两文件内容是否一致：先比长度，再双流分块比对、首异即停（差分包同大小文件判等的主体路径）。
+    /// 与先哈希再比哈希等价，但省掉拼哈希的整文件必读——差异通常出现在前几块。
+    /// </summary>
+    public static bool ContentsEqual(string pathA, string pathB, CancellationToken ct) {
+        using var streamA = File.OpenRead(pathA);
+        using var streamB = File.OpenRead(pathB);
+        if (streamA.Length != streamB.Length)
+            return false;
+        var bufferA = new byte[64 * 1024];
+        var bufferB = new byte[64 * 1024];
+        while (true) {
+            ct.ThrowIfCancellationRequested();
+            int readA = ReadFill(streamA, bufferA);
+            int readB = ReadFill(streamB, bufferB);
+            if (readA != readB)
+                return false; // 长度已相等，理论走不到；保留防御
+            if (readA == 0)
+                return true;
+            if (!bufferA.AsSpan(0, readA).SequenceEqual(bufferB.AsSpan(0, readB)))
+                return false;
+        }
+    }
+
+    static int ReadFill(Stream stream, byte[] buffer) {
+        int total = 0;
+        while (total < buffer.Length) {
+            int read = stream.Read(buffer, total, buffer.Length - total);
+            if (read <= 0)
+                break;
+            total += read;
+        }
+        return total;
+    }
+
     /// <summary>分块读取计算 MD5，每块边界检查取消——单个大文件的哈希也要能近乎即时地响应取消。</summary>
     public static string ComputeMd5(string path, CancellationToken ct) {
         using var md5 = System.Security.Cryptography.IncrementalHash.CreateHash(

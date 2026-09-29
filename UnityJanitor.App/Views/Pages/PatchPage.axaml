@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+             x:Class="UnityJanitor.App.Views.Pages.PatchPage"
+             x:DataType="pages:PatchViewModel">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="4">
+
+        <!-- 参数区 -->
+        <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0" Text="旧目录：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding OldRoot, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="基线目录（如上一次的打包输出）" />
+                <Button Grid.Column="2" Content="浏览…" Click="OnBrowseOldClick" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0" Text="新目录：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding NewRoot, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="当前版本目录（新增/修改的文件从这里进包）" />
+                <Button Grid.Column="2" Content="浏览…" Click="OnBrowseNewClick" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0" Text="输出目录：" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Column="1" Text="{Binding OutputDirectory, Mode=TwoWay}" Margin="0,0,8,0"
+                         Watermark="差分包 zip 的保存位置（文件名带时间戳，不会覆盖）" />
+                <Button Grid.Column="2" Content="浏览…" Click="OnBrowseOutputClick" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <Button Content="分析差异" Command="{Binding AnalyzeCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="取消" Command="{Binding AnalyzeCancelCommand}" IsVisible="{Binding IsAnalyzing}" />
+                <Button Content="交换旧/新" Command="{Binding SwapCommand}" IsEnabled="{Binding !IsBusy}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <CheckBox Content="优先速度（Fastest，压缩比略低）" IsChecked="{Binding FastestCompression, Mode=TwoWay}" />
+                <CheckBox Content="已压缩格式直接存储（png/mp4/zip 等不再压缩）" IsChecked="{Binding SkipCompressedAssets, Mode=TwoWay}" />
+            </StackPanel>
+            <TextBlock Text="差分包把新目录里「新增 + 内容有变」的文件按原相对路径打成 zip，解压覆盖到旧目录即完成增量更新。本页只读取两个目录，不修改不删除任何文件；「仅旧目录有」的文件解压覆盖后仍会残留，需另行清理。"
+                       FontSize="12" Opacity="0.6" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 进度与状态 -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="4" />
+            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 差异列表 -->
+        <ListBox Grid.Row="2" ItemsSource="{Binding Entries}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="pages:PatchItemViewModel">
+                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,3">
+                        <Border Background="{Binding StatusBrush}" CornerRadius="3" Padding="6,2"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="White" />
+                        </Border>
+                        <TextBlock Text="{Binding RelativePath}" VerticalAlignment="Center" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding SizeText}" VerticalAlignment="Center" FontSize="11" Opacity="0.65" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- 操作区 -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16" Margin="0,10,0,0">
+            <Button Content="生成差分包…" Command="{Binding PackCommand}" IsEnabled="{Binding CanPack}" />
+            <Button Content="取消打包" Command="{Binding PackCancelCommand}" IsVisible="{Binding IsPacking}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

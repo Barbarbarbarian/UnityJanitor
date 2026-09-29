@@ -1,6 +1,6 @@
 ---
 name: unity-janitor
-description: Analyze and maintain Unity project disk usage via the ujanitor CLI. Use when users mention finding, listing or surveying Unity projects on disk, Unity Library cleanup, reclaiming Unity disk space, Unity build output folders, duplicate GUID conflicts, comparing two Unity projects, duplicate files or hardlink conversion, or archiving Unity projects. Read-only analysis commands run freely; destructive steps (--execute) and shell deletions require explicit user confirmation first. Not for non-Unity disk cleanup.
+description: Analyze and maintain Unity project disk usage via the ujanitor CLI. Use when users mention finding, listing or surveying Unity projects on disk, Unity Library cleanup, reclaiming Unity disk space, Unity build output folders, incremental patch or diff packages between two build folders, duplicate GUID conflicts, comparing two Unity projects, duplicate files or hardlink conversion, or archiving Unity projects. Read-only analysis commands run freely; destructive steps (--execute) and shell deletions require explicit user confirmation first. Not for non-Unity disk cleanup.
 allowed-tools: Bash(ujanitor *), Read, Glob
 ---
 
@@ -8,7 +8,8 @@ allowed-tools: Bash(ujanitor *), Read, Glob
 
 Maintain Unity project disk space with the `ujanitor` CLI: analyze caches, clean
 Library folders, scan build outputs, detect duplicate GUIDs, diff projects,
-convert duplicate files to NTFS hardlinks, archive projects to zip.
+convert duplicate files to NTFS hardlinks, archive projects to zip, and build
+incremental patch zips between two build folders.
 
 Windows only (hardlinks and the recycle bin are NTFS/Win32 features).
 All output is UTF-8 English. Zero results (no duplicates, no differences)
@@ -45,6 +46,7 @@ ujanitor build "D:\Builds"
 ujanitor guid "D:\Games\MyProject"
 ujanitor diff "D:\Games\MyProject" "E:\Backup\MyProject"
 ujanitor dup scan "D:\Projects" --min-size 1MB
+ujanitor patch "D:\Builds\MyGame_v1" "D:\Builds\MyGame_v2" --preview
 
 # Destructive — PREVIEW first, then ask the user, then add --execute
 ujanitor lib clean "D:\Games\MyProject"            # preview: what would be deleted
@@ -55,6 +57,8 @@ ujanitor dup link "D:\Projects" --execute          # replace duplicates with har
 # Non-destructive (writes zips, never touches sources)
 ujanitor archive "D:\Games\ProjA" "D:\Games\ProjB" -o "E:\Archives"
 ujanitor archive "D:\Games\ProjA" -o "E:\Archives" --single
+ujanitor patch "D:\Builds\MyGame_v1" "D:\Builds\MyGame_v2" -o "E:\Patches"
+ujanitor patch "D:\Builds\MyGame_v1" "D:\Builds\MyGame_v2" -o "E:\Patches\MyGame_v2_patch.zip"
 ```
 
 | Command | Purpose |
@@ -68,6 +72,7 @@ ujanitor archive "D:\Games\ProjA" -o "E:\Archives" --single
 | `dup scan <root>` | Find duplicate files (`--min-size`, `--exclude` extra dir names) |
 | `dup link <root>` | Replace duplicates with hardlinks to the keeper (alphabetically first path) |
 | `archive <project...>` | Zip projects (`-o` output dir; `--single` one zip incl. misc files under `--root`; `--fastest`; `--no-skip-compressed`) |
+| `patch <old> <new>` | Incremental diff zip of added/changed files between two build folders (`--preview` analyzes only; `-o` takes a .zip path or a directory; `--overwrite`; `--fastest`; `--no-skip-compressed`) |
 
 ## Exit codes
 
@@ -78,8 +83,9 @@ ujanitor archive "D:\Games\ProjA" -o "E:\Archives" --single
 
 ## Safety rules — follow exactly
 
-1. Read-only commands (`find`, `lib scan`, `build`, `guid`, `diff`, `dup scan`) and
-   `archive`: run directly, no confirmation needed.
+1. Read-only commands (`find`, `lib scan`, `build`, `guid`, `diff`, `dup scan`,
+   `patch --preview`) and `archive` / `patch` zip writing: run directly, no
+   confirmation needed.
 2. `lib clean --execute` and `dup link --execute`: run the preview first
    (same command without `--execute`), show the user what will happen and the
    totals, and get explicit confirmation BEFORE adding `--execute`.

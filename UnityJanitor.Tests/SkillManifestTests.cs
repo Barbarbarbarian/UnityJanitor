@@ -70,6 +70,7 @@ public partial class SkillManifestTests {
         root.Subcommands.Add(DiffCommand.Create(cancelSource, overrides));
         root.Subcommands.Add(DupCommand.Create(cancelSource, overrides));
         root.Subcommands.Add(ArchiveCommand.Create(cancelSource, overrides));
+        root.Subcommands.Add(PatchCommand.Create(cancelSource, overrides));
 
         var tree = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         // 跳过根命令自身：beta5 的 RootCommand 名字取自宿主程序集（测试里是 testhost），不属于文档契约

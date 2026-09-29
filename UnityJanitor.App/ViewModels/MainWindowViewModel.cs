@@ -21,6 +21,7 @@ public partial class MainWindowViewModel : ViewModelBase {
         var diff = new ProjectDiffViewModel(settings);
         var linker = new DuplicateLinkViewModel(settings);
         var archive = new ArchiveViewModel(settings);
+        var patch = new PatchViewModel(settings);
         NavItems = new List<NavItem> {
             new("工程发现", discovery),
             new("Library 清理", library),
@@ -29,6 +30,7 @@ public partial class MainWindowViewModel : ViewModelBase {
             new("工程对比", diff),
             new("重复文件 → 硬链接", linker),
             new("归档压缩", archive),
+            new("差分包", patch),
         };
         // 工程发现是「先扫一下再决定」的入口：交接目标与导航回调在此装配，页面 VM 互不感知
         discovery.AttachHandoff(
@@ -46,6 +48,7 @@ public partial class MainWindowViewModel : ViewModelBase {
         var diff = NavItems.Select(i => i.Page).OfType<ProjectDiffViewModel>().FirstOrDefault();
         var linker = NavItems.Select(i => i.Page).OfType<DuplicateLinkViewModel>().FirstOrDefault();
         var archive = NavItems.Select(i => i.Page).OfType<ArchiveViewModel>().FirstOrDefault();
+        var patch = NavItems.Select(i => i.Page).OfType<PatchViewModel>().FirstOrDefault();
         return new UiSettings {
             DiscoveryRoot = discovery?.RootDirectory ?? "",
             DiscoveryDepth = discovery?.Depth ?? 4,
@@ -68,6 +71,11 @@ public partial class MainWindowViewModel : ViewModelBase {
             ArchiveFastest = archive?.FastestCompression ?? false,
             ArchiveSkipCompressed = archive?.SkipCompressedAssets ?? true,
             ArchiveExcludes = archive?.ExcludesText ?? "",
+            PatchOld = patch?.OldRoot ?? "",
+            PatchNew = patch?.NewRoot ?? "",
+            PatchOutput = patch?.OutputDirectory ?? "",
+            PatchSkipCompressed = patch?.SkipCompressedAssets ?? true,
+            PatchFastest = patch?.FastestCompression ?? false,
         };
     }
 

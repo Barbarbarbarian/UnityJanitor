@@ -49,6 +49,10 @@
                               DataType="{x:Type pages:ArchiveViewModel}">
                     <pageViews:ArchivePage />
                 </DataTemplate>
+                <DataTemplate x:DataType="pages:PatchViewModel"
+                              DataType="{x:Type pages:PatchViewModel}">
+                    <pageViews:PatchPage />
+                </DataTemplate>
                 <DataTemplate x:DataType="pages:PlaceholderPageViewModel"
                               DataType="{x:Type pages:PlaceholderPageViewModel}">
                     <pageViews:PlaceholderPage />

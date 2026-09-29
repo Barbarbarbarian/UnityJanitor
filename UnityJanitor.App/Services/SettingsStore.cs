@@ -24,7 +24,12 @@ public sealed record UiSettings(
     bool ArchiveSingle = false,
     bool ArchiveFastest = false,
     bool ArchiveSkipCompressed = true,
-    string ArchiveExcludes = "");
+    string ArchiveExcludes = "",
+    string PatchOld = "",
+    string PatchNew = "",
+    string PatchOutput = "",
+    bool PatchSkipCompressed = true,
+    bool PatchFastest = false);
 
 public static class SettingsStore {
     static string FilePath => Path.Combine(

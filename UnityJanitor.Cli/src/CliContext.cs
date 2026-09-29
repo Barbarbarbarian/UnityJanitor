@@ -2,6 +2,7 @@ using System.Diagnostics;
 using UnityJanitor.Core;
 using UnityJanitor.Core.Archiving;
 using UnityJanitor.Core.MetaScanning;
+using UnityJanitor.Core.PatchPackaging;
 
 namespace UnityJanitor.Cli;
 
@@ -65,6 +66,24 @@ public sealed record CliContext(
                 Err.WriteLine(
                     $"[archive] {p.FilesDone}/{p.FilesTotal} files ({ByteFormat.Format(p.BytesDone)}/{ByteFormat.Format(p.BytesTotal)}), {FormatElapsed(_clock.Elapsed)} elapsed"))
             : null;
+
+    /// <summary>patch 的分阶段进度：枚举期只计数，比对期给 done/total 与差异数，打包期给文件数与字节数。</summary>
+    public IProgress<PatchProgress>? CreatePatchProgress() =>
+        Progress
+            ? new SyncProgress<PatchProgress>(p =>
+                Err.WriteLine($"[patch] {RenderPatch(p)}, {FormatElapsed(_clock.Elapsed)} elapsed"))
+            : null;
+
+    static string RenderPatch(PatchProgress p) => p.Phase switch {
+        PatchPhase.EnumeratingNew => $"enumerating new: {p.Done} files",
+        PatchPhase.EnumeratingOld => $"enumerating old: {p.Done} files",
+        PatchPhase.Comparing => p.Total > 0
+            ? $"comparing {p.Done}/{p.Total} ({Percent(p.Done, p.Total)}%), {p.Differences} differences"
+            : $"comparing {p.Done} files, {p.Differences} differences",
+        _ => p.Total > 0
+            ? $"packing {p.Done}/{p.Total} files ({ByteFormat.Format(p.BytesDone)}/{ByteFormat.Format(p.BytesTotal)})"
+            : $"packing {p.Done} files",
+    };
 
     // 百分比封顶 99：整除进位成 100% 而活还没干完，比没有百分比更误导；干完则如实 100
     static int Percent(int done, int total) =>

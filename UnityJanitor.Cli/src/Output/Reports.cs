@@ -2,6 +2,7 @@ using UnityJanitor.Core.Archiving;
 using UnityJanitor.Core.BuildScanning;
 using UnityJanitor.Core.DuplicateLinking;
 using UnityJanitor.Core.LibraryCleaning;
+using UnityJanitor.Core.PatchPackaging;
 using UnityJanitor.Core.ProjectDiscovery;
 
 namespace UnityJanitor.Cli.Output;
@@ -28,3 +29,5 @@ public sealed record FindReport(IReadOnlyList<string> Roots, int Depth, bool Lib
 public sealed record DupLinkReport(DuplicateScanResult Scan, IReadOnlyList<HardLinkResult>? Results);
 
 public sealed record ArchiveReport(bool SingleArchive, IReadOnlyList<ArchiveResult> Archives);
+
+public sealed record PatchReport(bool Preview, PatchAnalysis? Analysis, PatchResult? Result);

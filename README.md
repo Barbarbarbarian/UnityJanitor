@@ -42,6 +42,7 @@ ujanitor diff <projA> <projB>         # 工程对比
 ujanitor dup scan <root> [--min-size 1MB]
 ujanitor dup link <root> --execute    # 重复文件 → NTFS 硬链接
 ujanitor archive <proj...> -o <dir>   # 归档 zip（非破坏）
+ujanitor patch <old> <new> -o <out>   # 打差分包（新增/修改文件 → zip，非破坏）
 ```
 
 ### 安装 Skill（给 AI agent）

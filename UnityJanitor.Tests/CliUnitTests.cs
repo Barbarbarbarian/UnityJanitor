@@ -233,6 +233,71 @@ public class CliUnitTests : IDisposable {
         Assert.Equal("[diff] enumerating B: 9200 assets, 0s elapsed", lines[1]);
     }
 
+    [Fact]
+    public void RenderPatchPreview_MarksStatusesAndRemovedWarning() {
+        var analysis = new UnityJanitor.Core.PatchPackaging.PatchAnalysis(
+            @"D:\B\v1", @"D:\B\v2",
+            [
+                new UnityJanitor.Core.PatchPackaging.PatchFileEntry("new.bin", 10, UnityJanitor.Core.PatchPackaging.PatchFileStatus.Added),
+                new UnityJanitor.Core.PatchPackaging.PatchFileEntry("mod.bin", 20, UnityJanitor.Core.PatchPackaging.PatchFileStatus.Changed),
+            ],
+            ["stale.bin"], NewFilesScanned: 9, IdenticalCount: 7);
+
+        var report = TextRenderers.RenderPatchPreview(analysis);
+
+        Assert.Contains(report.Items, l => l.StartsWith("[added]") && l.Contains("new.bin"));
+        Assert.Contains(report.Items, l => l.StartsWith("[changed]") && l.Contains("mod.bin"));
+        Assert.Contains(report.Items, l => l.StartsWith("[removed]") && l.Contains("stale.bin"));
+        // 「仅旧目录有」是 zip 覆盖解压解决不了的残留，必须给警示行
+        Assert.Contains(report.Footer, f => f.Contains("cannot delete"));
+        Assert.Contains(report.Footer, f => f.Contains("--preview"));
+    }
+
+    [Fact]
+    public void RenderPatchResult_ZeroDiff_SaysNoZip() {
+        var result = new UnityJanitor.Core.PatchPackaging.PatchResult(
+            @"D:\B\v1", @"D:\B\v2", ArchivePath: null, [], [], [],
+            NewFilesScanned: 3, IdenticalCount: 3, PatchBytes: 0, ArchiveBytes: 0, Elapsed: TimeSpan.FromSeconds(1));
+
+        var report = TextRenderers.RenderPatchResult(result);
+
+        Assert.Single(report.Header);
+        Assert.Contains("No differences", report.Header[0]);
+        Assert.Contains("No zip written", report.Header[0]);
+    }
+
+    [Fact]
+    public void RenderPatchResult_FailedRead_SaysDoNotShip() {
+        var result = new UnityJanitor.Core.PatchPackaging.PatchResult(
+            @"D:\B\v1", @"D:\B\v2", @"E:\p.zip",
+            [new UnityJanitor.Core.PatchPackaging.PatchFileEntry("mod.bin", 20, UnityJanitor.Core.PatchPackaging.PatchFileStatus.Changed)],
+            [], [new UnityJanitor.Core.PatchPackaging.PatchFailure("locked.bin", "locked")],
+            NewFilesScanned: 3, IdenticalCount: 1, PatchBytes: 20, ArchiveBytes: 18, Elapsed: TimeSpan.FromSeconds(2));
+
+        var report = TextRenderers.RenderPatchResult(result);
+
+        Assert.Contains(report.Items, l => l.StartsWith("[FAIL]") && l.Contains("locked.bin"));
+        Assert.Contains(report.Footer, f => f.Contains("NOT in the zip"));
+    }
+
+    [Fact]
+    public void PatchProgress_Phases_RenderLabelsAndTotals() {
+        var err = new StringWriter();
+        var ctx = new CliContext(new StringWriter(), err, Json: false, OutFile: null, Progress: true, Ct: CancellationToken.None);
+
+        ctx.CreatePatchProgress()!.Report(new UnityJanitor.Core.PatchPackaging.PatchProgress(
+            UnityJanitor.Core.PatchPackaging.PatchPhase.Comparing, 50, 200, 7));
+        ctx.CreatePatchProgress()!.Report(new UnityJanitor.Core.PatchPackaging.PatchProgress(
+            UnityJanitor.Core.PatchPackaging.PatchPhase.EnumeratingNew, 120, 0, 0));
+        ctx.CreatePatchProgress()!.Report(new UnityJanitor.Core.PatchPackaging.PatchProgress(
+            UnityJanitor.Core.PatchPackaging.PatchPhase.Packing, 10, 40, 10, BytesDone: 1 << 20, BytesTotal: 4 << 20));
+
+        var lines = err.ToString().Trim().Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        Assert.Equal("[patch] comparing 50/200 (25%), 7 differences, 0s elapsed", lines[0]);
+        Assert.Equal("[patch] enumerating new: 120 files, 0s elapsed", lines[1]);
+        Assert.Equal("[patch] packing 10/40 files (1 MB/4 MB), 0s elapsed", lines[2]);
+    }
+
     // ── 参数解析件 ───────────────────────────────────────────────────
 
     [Theory]

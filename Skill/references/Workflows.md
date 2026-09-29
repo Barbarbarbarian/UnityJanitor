@@ -93,3 +93,27 @@ ujanitor archive "D:\Work\ProjA" -o "E:\Handoff" --exclude "Screenshots"
 Hardlinks and junctions inside the project are materialized into real content
 in the zip, so the recipient gets a self-contained project. Zip names carry a
 timestamp (`ProjA_20260922_1930.zip`); re-running never overwrites.
+
+## Shipping an incremental update between two builds
+
+```bash
+# Find the build folders first (exe + _Data pairs, with sizes and versions)
+ujanitor build "D:\Builds"
+
+# See the diff plan before writing anything
+ujanitor patch "D:\Builds\MyGame_v1" "D:\Builds\MyGame_v2" --preview
+
+# Auto-named zip in a directory (timestamped, never overwrites)
+ujanitor patch "D:\Builds\MyGame_v1" "D:\Builds\MyGame_v2" -o "E:\Patches"
+
+# Exact zip name (refuses to overwrite unless --overwrite)
+ujanitor patch "D:\Builds\MyGame_v1" "D:\Builds\MyGame_v2" -o "E:\Patches\MyGame_v2_patch.zip"
+```
+
+Unzip the result over the old build folder — every entry keeps its relative
+path, so added/changed files land where they belong. Check `removedFiles` in
+the output: files that exist only in the old build survive the overlay, so
+plan their deletion separately if they matter. Comparison is size-first
+(different size = changed, no read), then file-id (a hardlinked pair is
+instantly identical), then a byte-by-byte compare that stops at the first
+difference — same-size changes are still caught.

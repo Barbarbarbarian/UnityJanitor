@@ -116,6 +116,32 @@ JSON: `{ "singleArchive": false, "archives": [ArchiveResult...] }`
 ArchiveResult: `archivePath` (timestamped zip name, never overwrites),
 `fileCount`, `originalBytes`, `archiveBytes`, `elapsed` (hh:mm:ss).
 
+## patch
+
+`patch <old> <new>` compares two folders file-by-file (typical pair: two Unity
+build outputs) and packages the added/changed files into a zip that keeps
+their relative paths — unzip it over the old folder to apply the increment.
+`diff` compares Unity projects by asset GUID; `patch` compares raw folders by
+file path.
+
+Preview (`--preview`): `{"preview": true, "analysis": ..., "result": null}`
+Executed: `{"preview": false, "analysis": null, "result": ...}`
+
+PatchAnalysis fields:
+
+- `oldRoot`, `newRoot` — absolute paths
+- `changed` — [PatchFileEntry...] to be packaged: `relativePath` ('/'-style,
+  equals the zip entry name), `sizeBytes`, `status` (`added|changed`)
+- `removedFiles` — paths that exist only in the old folder. Unzipping the
+  patch cannot delete them; they linger in the patched folder.
+- `newFilesScanned` — total files under the new folder
+- `identicalCount` — same path + same content, skipped
+
+PatchResult adds: `archivePath` (null when nothing differed — no zip written),
+`packaged` (files actually in the zip), `failedFiles`
+(`[{ "relativePath", "error" }]` — unreadable files skipped; any entry means
+the zip is incomplete, exit code 3), `patchBytes`, `archiveBytes`, `elapsed`.
+
 ## Exit code 3 detail
 
 For batch actions (`lib clean --execute`, `dup link --execute`) partial

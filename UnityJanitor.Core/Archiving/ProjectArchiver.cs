@@ -15,16 +15,6 @@ public static class ProjectArchiver {
         RecurseSubdirectories = false,
     };
 
-    // 内容本身已压缩的格式：再 deflate 收益趋近于零，白费 CPU
-    static readonly HashSet<string> AlreadyCompressedExtensions = new(StringComparer.OrdinalIgnoreCase) {
-        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".avif",
-        ".mp3", ".ogg", ".m4a", ".aac", ".flac",
-        ".mp4", ".mov", ".avi", ".webm", ".mkv",
-        ".zip", ".7z", ".rar", ".gz", ".bz2", ".xz", ".zst",
-        ".pdf", ".exe", ".dll", ".so", ".dylib",
-        ".unitypackage", ".assetbundle", ".bundle", ".tpz",
-    };
-
     public static async Task<IReadOnlyList<string>> ScanProjectsAsync(
         string root,
         int depth,
@@ -168,11 +158,8 @@ public static class ProjectArchiver {
             target.Write(buffer, 0, read);
     }
 
-    static CompressionLevel ResolveLevel(string path, ArchiveOptions options) {
-        if (options.SkipCompressedAssets && AlreadyCompressedExtensions.Contains(Path.GetExtension(path)))
-            return CompressionLevel.NoCompression;
-        return options.FastestCompression ? CompressionLevel.Fastest : CompressionLevel.Optimal;
-    }
+    static CompressionLevel ResolveLevel(string path, ArchiveOptions options) =>
+        ZipHeuristics.ResolveLevel(path, options.SkipCompressedAssets, options.FastestCompression);
 
     /// <summary>
     /// 收集一个根下的全部归档文件（zip 内相对路径 + 绝对路径）。跟随 reparse point（物化链接），

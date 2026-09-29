@@ -5,6 +5,7 @@ using UnityJanitor.Core.BuildScanning;
 using UnityJanitor.Core.DuplicateLinking;
 using UnityJanitor.Core.LibraryCleaning;
 using UnityJanitor.Core.MetaScanning;
+using UnityJanitor.Core.PatchPackaging;
 using UnityJanitor.Core.ProjectDiscovery;
 
 namespace UnityJanitor.Cli.Output;
@@ -241,6 +242,61 @@ public static class TextRenderers {
             $"{results.Count} archive(s) written, {ByteFormat.Format(results.Sum(r => r.OriginalBytes))} -> {ByteFormat.Format(results.Sum(r => r.ArchiveBytes))}.",
         };
         return new TextReport([], items, footer);
+    }
+
+    // ── patch（差分包）──────────────────────────────────────────────
+
+    public static TextReport RenderPatchPreview(PatchAnalysis analysis) {
+        if (analysis.Changed.Count == 0) {
+            return new TextReport(
+                [NoDifferencesLine(analysis.NewFilesScanned, analysis.IdenticalCount, analysis.RemovedFiles.Count)
+                    + " Use --output to write a zip anyway if you need one."],
+                [], []);
+        }
+        int added = analysis.Changed.Count(c => c.Status == PatchFileStatus.Added);
+        var header = new List<string> {
+            $"Patch plan — {analysis.Changed.Count} file(s) would be packaged ({ByteFormat.Format(analysis.Changed.Sum(c => c.SizeBytes))}):",
+            $"  old: {analysis.OldRoot}",
+            $"  new: {analysis.NewRoot}",
+            $"({analysis.NewFilesScanned} files in new: {analysis.IdenticalCount} identical, {added} added, {analysis.Changed.Count - added} changed; {analysis.RemovedFiles.Count} only in old)",
+        };
+        var items = analysis.Changed.Select(c =>
+            $"{(c.Status == PatchFileStatus.Added ? "[added]" : "[changed]")} {c.RelativePath}  {ByteFormat.Format(c.SizeBytes)}").ToList();
+        items.AddRange(analysis.RemovedFiles.Select(r => $"[removed] {r}  (only in old — unzip cannot remove it)"));
+        var footer = new List<string> {
+            "Preview only. Re-run with --output (and without --preview) to write the zip.",
+        };
+        AddRemovedWarning(analysis.RemovedFiles.Count, footer);
+        return new TextReport(header, items, footer);
+    }
+
+    public static TextReport RenderPatchResult(PatchResult result) {
+        if (result.ArchivePath is null) {
+            return new TextReport(
+                [NoDifferencesLine(result.NewFilesScanned, result.IdenticalCount, result.RemovedFiles.Count)
+                    + " No zip written."],
+                [], []);
+        }
+        var items = new List<string> {
+            $"Wrote {result.ArchivePath}  ({result.Packaged.Count} files, {ByteFormat.Format(result.PatchBytes)} -> {ByteFormat.Format(result.ArchiveBytes)}, {result.Elapsed.TotalSeconds:F0}s)",
+        };
+        items.AddRange(result.FailedFiles.Select(f => $"[FAIL] {f.RelativePath}  {f.Error}"));
+        int added = result.Packaged.Count(p => p.Status == PatchFileStatus.Added);
+        var footer = new List<string> {
+            $"{result.Packaged.Count} file(s) packaged ({added} added, {result.Packaged.Count - added} changed); {result.IdenticalCount} identical skipped.",
+        };
+        if (result.FailedFiles.Count > 0)
+            footer.Add($"{result.FailedFiles.Count} file(s) could not be read and are NOT in the zip — do not ship this patch as-is.");
+        AddRemovedWarning(result.RemovedFiles.Count, footer);
+        return new TextReport([], items, footer);
+    }
+
+    static string NoDifferencesLine(int newFilesScanned, int identicalCount, int removedCount) =>
+        $"No differences: {newFilesScanned} files in new, {identicalCount} identical, {removedCount} only in old.";
+
+    static void AddRemovedWarning(int removedCount, List<string> footer) {
+        if (removedCount > 0)
+            footer.Add($"{removedCount} file(s) exist only in the old folder — overlaying the patch zip cannot delete them; plan a cleanup if they matter.");
     }
 
     static string FormatDateTime(DateTime time) =>

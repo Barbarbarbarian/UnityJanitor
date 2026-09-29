@@ -24,4 +24,5 @@ namespace UnityJanitor.Cli.Output;
 [JsonSerializable(typeof(DuplicateScanResult))]
 [JsonSerializable(typeof(DupLinkReport))]
 [JsonSerializable(typeof(ArchiveReport))]
+[JsonSerializable(typeof(PatchReport))]
 public sealed partial class JsonContext : JsonSerializerContext;
