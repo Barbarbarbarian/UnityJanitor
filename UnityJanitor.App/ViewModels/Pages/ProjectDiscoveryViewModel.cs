@@ -69,15 +69,9 @@ public partial class ProjectDiscoveryViewModel : ViewModelBase {
         try {
             var projects = await ProjectFinder.FindAsync(
                 [RootDirectory], new ProjectDiscoveryOptions { Depth = Depth }, progress, ct);
-            foreach (var item in Entries)
-                item.PropertyChanged -= OnItemPropertyChanged;
-            Entries.Clear();
-            foreach (var item in projects
-                         .OrderBy(p => p.ProjectPath, StringComparer.Ordinal)
-                         .Select(p => new ProjectDiscoveryItemViewModel(p))) {
-                item.PropertyChanged += OnItemPropertyChanged;
-                Entries.Add(item);
-            }
+            EntryList.Replace(Entries, OnItemPropertyChanged, projects
+                .OrderBy(p => p.ProjectPath, StringComparer.Ordinal)
+                .Select(p => new ProjectDiscoveryItemViewModel(p)));
             int withLibrary = projects.Count(p => p.HasLibrary);
             StatusText = projects.Count == 0
                 ? "未发现 Unity 工程。"

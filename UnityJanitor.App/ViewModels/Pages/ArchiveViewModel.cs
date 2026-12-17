@@ -75,7 +75,7 @@ public partial class ArchiveViewModel : ViewModelBase {
         IsScanning = true;
         StatusText = "扫描中…";
         AppLog.Info($"归档工程扫描开始：{RootDirectory}（深度 {Depth}）");
-        Entries.Clear();
+        EntryList.Clear(Entries, OnItemPropertyChanged);
         UpdateSelectionSummary();
         var progress = new Progress<ScanProgress>(p => { if (Entries.Count == 0) StatusText = p.Message; });
         try {
@@ -136,7 +136,7 @@ public partial class ArchiveViewModel : ViewModelBase {
         if (IsBusy)
             return false;
         AppLog.Info($"工程发现交接：{projectPaths.Count} 个工程进入归档列表");
-        Entries.Clear();
+        EntryList.Clear(Entries, OnItemPropertyChanged);
         foreach (var path in projectPaths) {
             var item = new ArchiveProjectItemViewModel(path);
             item.PropertyChanged += OnItemPropertyChanged;
@@ -193,6 +193,11 @@ public partial class ArchiveViewModel : ViewModelBase {
             StatusText = $"{summary}：{results.Sum(r => r.FileCount)} 个文件，" +
                          $"{ByteFormat.Format(original)} → {ByteFormat.Format(archived)}（压缩比 {ratio:P0}），" +
                          $"耗时 {results.Max(r => r.Elapsed).TotalSeconds:F1}s。";
+            // 读取失败被跳过的文件不再无声消失：归档不可复原损坏，缺口必须可见
+            if (results.Any(r => r.SkippedFiles.Count > 0)) {
+                var first = results.First(r => r.SkippedFiles.Count > 0).SkippedFiles[0];
+                StatusText += $" 注意：{results.Sum(r => r.SkippedFiles.Count)} 个文件读取失败未入包（首个：{first}）。";
+            }
             // 超 4GB 的 zip 必为 Zip64，资源管理器不支持——提前说明，避免"生成的包打不开"误会
             if (results.Any(r => r.ArchiveBytes > 4L * 1024 * 1024 * 1024))
                 StatusText += " 注意：归档超过 4GB（Zip64），资源管理器无法直接打开，请用 7-Zip 等工具解压。";

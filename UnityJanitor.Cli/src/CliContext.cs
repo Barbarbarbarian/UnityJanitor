@@ -33,7 +33,7 @@ public sealed record CliContext(
     public IProgress<ScanProgress>? CreateScanProgress(string label, string noun) =>
         Progress ? new SyncProgress<ScanProgress>(p => {
             var head = p.Total > 0
-                ? $"{p.ProjectsFound}/{p.Total} {noun} ({Percent(p.ProjectsFound, p.Total)}%)"
+                ? $"{p.ProjectsFound}/{p.Total} {noun} ({ProgressFormat.Percent(p.ProjectsFound, p.Total)}%)"
                 : $"{p.ProjectsFound} {noun}";
             Err.WriteLine($"[{label}] {head}, {FormatElapsed(_clock.Elapsed)} elapsed");
         }) : null;
@@ -47,7 +47,7 @@ public sealed record CliContext(
         DiffPhase.EnumeratingA => $"enumerating A: {p.Done} assets",
         DiffPhase.EnumeratingB => $"enumerating B: {p.Done} assets",
         DiffPhase.Comparing => p.Total > 0
-            ? $"comparing {p.Done}/{p.Total} ({Percent(p.Done, p.Total)}%), {p.Differences} differences"
+            ? $"comparing {p.Done}/{p.Total} ({ProgressFormat.Percent(p.Done, p.Total)}%), {p.Differences} differences"
             : $"comparing {p.Done} items, {p.Differences} differences",
         _ => $"finalizing ({p.Differences} differences so far)",
     };
@@ -78,16 +78,12 @@ public sealed record CliContext(
         PatchPhase.EnumeratingNew => $"enumerating new: {p.Done} files",
         PatchPhase.EnumeratingOld => $"enumerating old: {p.Done} files",
         PatchPhase.Comparing => p.Total > 0
-            ? $"comparing {p.Done}/{p.Total} ({Percent(p.Done, p.Total)}%), {p.Differences} differences"
+            ? $"comparing {p.Done}/{p.Total} ({ProgressFormat.Percent(p.Done, p.Total)}%), {p.Differences} differences"
             : $"comparing {p.Done} files, {p.Differences} differences",
         _ => p.Total > 0
             ? $"packing {p.Done}/{p.Total} files ({ByteFormat.Format(p.BytesDone)}/{ByteFormat.Format(p.BytesTotal)})"
             : $"packing {p.Done} files",
     };
-
-    // 百分比封顶 99：整除进位成 100% 而活还没干完，比没有百分比更误导；干完则如实 100
-    static int Percent(int done, int total) =>
-        total <= 0 ? 0 : done >= total ? 100 : Math.Min(99, done * 100 / total);
 
     static string FormatElapsed(TimeSpan elapsed) => elapsed.TotalHours >= 1
         ? $"{(int)elapsed.TotalHours}h{elapsed.Minutes:00}m"

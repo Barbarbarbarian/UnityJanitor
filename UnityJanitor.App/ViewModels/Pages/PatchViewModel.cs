@@ -82,7 +82,7 @@ public partial class PatchViewModel : ViewModelBase {
                 PatchPhase.EnumeratingNew => $"正在扫描新目录：已发现 {p.Done} 个文件",
                 PatchPhase.EnumeratingOld => $"正在扫描旧目录：已发现 {p.Done} 个文件",
                 PatchPhase.Comparing => p.Total > 0
-                    ? $"正在比对：{p.Done}/{p.Total}（{Percent(p.Done, p.Total)}%），已发现 {p.Differences} 个差异"
+                    ? $"正在比对：{p.Done}/{p.Total}（{ProgressFormat.Percent(p.Done, p.Total)}%），已发现 {p.Differences} 个差异"
                     : $"正在比对：已处理 {p.Done} 项",
                 _ => $"正在打包：{p.Done}/{p.Total} 个文件",
             };
@@ -166,6 +166,4 @@ public partial class PatchViewModel : ViewModelBase {
         return warnings.Count > 0 ? "注意：" + string.Join("；", warnings) + "。" : "";
     }
 
-    static int Percent(int done, int total) =>
-        total <= 0 ? 0 : done >= total ? 100 : Math.Min(99, done * 100 / total);
 }

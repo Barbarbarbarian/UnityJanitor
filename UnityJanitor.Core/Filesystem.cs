@@ -63,6 +63,16 @@ internal static class Filesystem {
         return total;
     }
 
+    /// <summary>64KB 分块流拷贝；传 ct 时每块边界检查取消——zip 写入大文件也要能近乎即时地响应取消。</summary>
+    public static void CopyStream(Stream source, Stream target, CancellationToken ct = default) {
+        var buffer = new byte[64 * 1024];
+        int read;
+        while ((read = source.Read(buffer, 0, buffer.Length)) > 0) {
+            ct.ThrowIfCancellationRequested();
+            target.Write(buffer, 0, read);
+        }
+    }
+
     /// <summary>分块读取计算 MD5，每块边界检查取消——单个大文件的哈希也要能近乎即时地响应取消。</summary>
     public static string ComputeMd5(string path, CancellationToken ct) {
         using var md5 = System.Security.Cryptography.IncrementalHash.CreateHash(

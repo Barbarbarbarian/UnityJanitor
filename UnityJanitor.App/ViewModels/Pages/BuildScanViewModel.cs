@@ -63,15 +63,9 @@ public partial class BuildScanViewModel : ViewModelBase {
         var progress = new Progress<ScanProgress>(p => StatusText = p.Message);
         try {
             var entries = await BuildScanner.ScanAsync(RootDirectory, Depth, progress, ct);
-            foreach (var item in Entries)
-                item.PropertyChanged -= OnItemPropertyChanged;
-            Entries.Clear();
-            foreach (var item in entries
-                         .OrderByDescending(e => e.SizeBytes)
-                         .Select(e => new BuildItemViewModel(e))) {
-                item.PropertyChanged += OnItemPropertyChanged;
-                Entries.Add(item);
-            }
+            EntryList.Replace(Entries, OnItemPropertyChanged, entries
+                .OrderByDescending(e => e.SizeBytes)
+                .Select(e => new BuildItemViewModel(e)));
             StatusText = entries.Count == 0
                 ? "未发现 Unity 打包目录。"
                 : $"发现 {entries.Count} 个打包目录，合计 {ByteFormat.Format(entries.Sum(e => e.SizeBytes))}。勾选后点击「删除已勾选…」。";

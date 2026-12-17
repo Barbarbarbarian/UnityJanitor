@@ -158,7 +158,7 @@ public static class PatchPacker {
                     try {
                         using var source = File.OpenRead(absPath);
                         using var target = zipEntry.Open();
-                        CopyStream(source, target, ct);
+                        Filesystem.CopyStream(source, target, ct);
                         packaged.Add(entry);
                         bytesDone += entry.SizeBytes;
                     }
@@ -200,15 +200,6 @@ public static class PatchPacker {
         for (int i = 2; File.Exists(path); i++)
             path = Path.Combine(options.OutputDirectory, $"{baseName}_{i}.zip");
         return path;
-    }
-
-    static void CopyStream(Stream source, Stream target, CancellationToken ct) {
-        var buffer = new byte[64 * 1024];
-        int read;
-        while ((read = source.Read(buffer, 0, buffer.Length)) > 0) {
-            ct.ThrowIfCancellationRequested();
-            target.Write(buffer, 0, read);
-        }
     }
 
     static void TryDelete(string path) {

@@ -86,15 +86,9 @@ public partial class LibraryCleanerViewModel : ViewModelBase {
         var progress = new Progress<ScanProgress>(p => StatusText = p.Message);
         try {
             var entries = await LibraryCleaner.ScanAsync(RootDirectory, options, progress, ct);
-            foreach (var item in Entries)
-                item.PropertyChanged -= OnItemPropertyChanged;
-            Entries.Clear();
-            foreach (var item in entries
-                         .OrderByDescending(e => e.TotalSizeBytes)
-                         .Select(e => new LibraryItemViewModel(e))) {
-                item.PropertyChanged += OnItemPropertyChanged;
-                Entries.Add(item);
-            }
+            EntryList.Replace(Entries, OnItemPropertyChanged, entries
+                .OrderByDescending(e => e.TotalSizeBytes)
+                .Select(e => new LibraryItemViewModel(e)));
             StatusText = entries.Count == 0
                 ? "未发现 Unity 工程。"
                 : $"发现 {entries.Count} 个工程，合计 {ByteFormat.Format(entries.Sum(e => e.TotalSizeBytes))} 可释放。勾选后点击「删除已勾选…」。";
@@ -146,15 +140,9 @@ public partial class LibraryCleanerViewModel : ViewModelBase {
                     withoutLibrary++;
                 found.AddRange(entries);
             }
-            foreach (var item in Entries)
-                item.PropertyChanged -= OnItemPropertyChanged;
-            Entries.Clear();
-            foreach (var item in found
-                         .OrderByDescending(e => e.TotalSizeBytes)
-                         .Select(e => new LibraryItemViewModel(e))) {
-                item.PropertyChanged += OnItemPropertyChanged;
-                Entries.Add(item);
-            }
+            EntryList.Replace(Entries, OnItemPropertyChanged, found
+                .OrderByDescending(e => e.TotalSizeBytes)
+                .Select(e => new LibraryItemViewModel(e)));
             StatusText = withoutLibrary == 0
                 ? $"已带入 {found.Count} 个工程（来自工程发现页），勾选后点击「删除已勾选…」。"
                 : $"已带入 {found.Count} 个工程，另有 {withoutLibrary} 个没有 Library（无需清理，未列入）。";
