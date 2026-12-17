@@ -76,8 +76,6 @@ CI 自动发版：推送 `v*` 标签触发 [release.yml](.github/workflows/relea
 产物为两个 zip（`UnityJanitor-<v>-win-x64.zip` GUI 单文件、`ujanitor_skill-<v>-win-x64.zip`
 skill 包），直接创建 GitHub Release。Actions 页也可手动触发，产出**草稿** Release 供预检。
 
-版本控制使用 git（GitHub 仓库 `Barbarbarbarian/UnityJanitor`），基于 MIT 协议开源；构建产物由 `.gitignore` 排除。
-
 ## 许可证
 
 本项目基于 [MIT](LICENSE) 协议发布，版权所有 © 2026 cyberMaestro。
