@@ -42,20 +42,24 @@
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="pages:ProjectDiscoveryItemViewModel">
-                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6">
-                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"
+                        <!-- 星号列约束文本宽度：路径过长时省略号截断，右侧按钮不被挤出窗口（StackPanel 横排不给约束，TextTrimming 不生效） -->
+                        <Grid Margin="0,6" ColumnDefinitions="Auto,*,Auto">
+                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"
                                       IsEnabled="{Binding !$parent[ListBox].((pages:ProjectDiscoveryViewModel)DataContext).IsBusy}" />
-                            <StackPanel Spacing="2">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <TextBlock Text="{Binding VersionText}" FontWeight="SemiBold" MinWidth="130" />
-                                    <TextBlock Text="{Binding ProjectPath}" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="10,0" Spacing="2">
+                                <!-- 路径是识别主体的第一位，版本号作为次要信息缀在路径后面 -->
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" Text="{Binding ProjectPath}" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding VersionText}" Opacity="0.65"
+                                               Margin="10,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
                                 <TextBlock Text="{Binding DetailText}" FontSize="12" Opacity="0.65"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                            <Button Content="打开工程" Command="{Binding OpenProjectCommand}"
+                            <Button Grid.Column="2" Content="打开工程" Command="{Binding OpenProjectCommand}"
                                     VerticalAlignment="Center" Padding="10,4" />
-                        </StackPanel>
+                        </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>

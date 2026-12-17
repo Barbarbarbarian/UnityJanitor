@@ -30,7 +30,8 @@ public partial class ProjectDiscoveryItemViewModel : ViewModelBase {
         var lastWrite = project.AssetsLastWriteTime == DateTime.MinValue
             ? "未知"
             : project.AssetsLastWriteTime.ToString("yyyy-MM-dd HH:mm");
-        DetailText = $"{VersionText} · {LibraryText} · {VcsText} · Assets 最后写入 {lastWrite}";
+        // 版本号已缀在路径后面（第一行），详情行不再重复
+        DetailText = $"{LibraryText} · {VcsText} · Assets 最后写入 {lastWrite}";
     }
 
     [RelayCommand]
