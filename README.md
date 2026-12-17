@@ -1,15 +1,27 @@
 # UnityJanitor
 
-Unity 工程磁盘维护工具（Windows）：Avalonia GUI + 面向 AI agent 的 `ujanitor` CLI。整合并逐步取代以下工具：
+Unity 工程磁盘维护工具（Windows）。包含扫描 Unity 项目、扫描打包后程序、批量删除 Library 目录、使用硬链接去重等功能。可能能够帮你省下几十 GB 的磁盘空间（已经帮作者省下了）。
 
-| 模块 | 来源 | 阶段 |
+项目包含基于 Avalonia 的图形界面，以及面向 AI agent 的 `ujanitor` CLI。
+
+本项目原为团队内部工具，每项功能均产生于团队的实际需要，现取得授权公开发布。
+
+![主界面：工程发现](Docs/screenshot-main.png)
+
+## 功能
+
+| 功能 | 说明 |用途示例|
 |---|---|---|
-| Library 清理 | Remove-UnityLibraries.ps1 | 阶段一 ✅ |
-| GUID 重复扫描 | MetaDuplicateGuidScanner | 阶段二 ✅ |
-| 工程对比 | UnityProjectDiff | 阶段二 ✅ |
-| 重复文件 → 硬链接 | DupeToHardLink | 阶段三 ✅ |
-| 打包目录扫描 / 归档压缩 | 新增 | ✅ |
-| CLI（ujanitor）+ Skill | 新增 | ✅ |
+| 工程发现 | 盘点目录树里的所有 Unity 工程，含从未打开过、没有 Library 的；读出编辑器版本、版本控制状态与 Assets 最近写入时间，勾选后带入其他功能页 | 找到忘记位置、埋得很深的或忘记其存在的 Unity 项目，交给后续流程处理|
+| Library 清理 | 扫描各工程的 Library 及可选缓存目录（Temp / Logs / obj / UserSettings），按可释放大小排序，勾选删除（回收站或永久） | 删除不常打开但又希望保留在磁盘上的 Unity 项目里的 Library 目录，来释放磁盘空间。|
+| 打包目录扫描 | 识别 exe + 同名 `_Data` 的打包产物，读出 Unity 版本与体积，支持整目录删除 | 找到忘记位置、埋得很深的或忘记其存在的 Unity 打包后程序。|
+| GUID 重复扫描 | 扫描 `.meta` 的 GUID 重复，按内容一致 / 内容不一致 / 文件缺失 / 文件夹分组呈现 | 合并两个或多个 Unity 项目时，防止文件冲突。|
+| 工程对比 | 按 GUID 对比两个工程的资源：仅 A 有 / 仅 B 有 / 移动过 / 内容改过 | 合并两个或多个 Unity 项目时，解决文件不一致问题。|
+| 重复文件 → 硬链接 | 大小 → MD5 两阶段找出重复文件，同盘 NTFS 硬链接替换以释放空间（先移 `.bak` 再建链，失败自动还原） | 一个文件内容存放在多个目录下时，使用硬链接去重来减少磁盘空间占用。|
+| 归档压缩 | 工程压成 zip（排除清单自动合并版本控制忽略规则，junction 链接物化进包），支持全部工程单包或每工程一包 | 备份一个或多个项目，但不想在压缩归档时手动排除 Library 等无关项目。|
+| 差分包 | 对比新旧两个目录，把新增与有变化的文件打成增量 zip，解压覆盖旧目录即完成更新 | Unity 程序重新打包后，需要在远程计算机更新为新版本时，可制作并传输差分包，来避免在低带宽网络传输完整程序。|
+
+以上功能均有对应的 `ujanitor` 子命令，可脚本化使用（见下文）。
 
 ## 结构
 
@@ -60,4 +72,4 @@ agent 也可以直接把 `bin` 加入 PATH 使用。
 发布前强制跑全量测试（含 Skill ↔ CLI 契约一致性检查），产物：GUI 单文件 exe +
 `ujanitor.exe`（NativeAOT）+ 组装好的 `ujanitor_skill/`，输出到版本目录与 `Publish/Latest`。
 
-版本控制使用 git（GitHub 私有仓库 `Barbarbarbarian/UnityJanitor`）；构建产物由 `.gitignore` 排除。
+版本控制使用 git（GitHub 仓库 `Barbarbarbarian/UnityJanitor`），基于 MIT 协议开源；构建产物由 `.gitignore` 排除。
