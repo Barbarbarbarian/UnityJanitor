@@ -65,6 +65,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v$env:VERSION"
+          # 幂等护栏：草稿被手动发布时 tag 才物化、会再次触发本流水线，此时 Release 已在，跳过即可
+          if (gh release view $tag 2>$null) {
+            Write-Host "Release $tag 已存在（草稿先被手动发布了），跳过创建，本次运行仅作构建验证。"
+            exit 0
+          }
           if ($env:REF_TYPE -eq 'tag') {
             gh release create $tag dist/*.zip --title "UnityJanitor $env:VERSION" --generate-notes --latest
           }
