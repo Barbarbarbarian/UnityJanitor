@@ -57,6 +57,10 @@
                               DataType="{x:Type pages:PlaceholderPageViewModel}">
                     <pageViews:PlaceholderPage />
                 </DataTemplate>
+                <DataTemplate x:DataType="pages:AboutViewModel"
+                              DataType="{x:Type pages:AboutViewModel}">
+                    <pageViews:AboutPage />
+                </DataTemplate>
             </ContentControl.DataTemplates>
         </ContentControl>
     </Grid>

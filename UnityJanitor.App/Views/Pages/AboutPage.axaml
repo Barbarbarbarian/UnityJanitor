@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pages="clr-namespace:UnityJanitor.App.ViewModels.Pages"
+             x:Class="UnityJanitor.App.Views.Pages.AboutPage"
+             x:DataType="pages:AboutViewModel">
+
+    <ScrollViewer>
+        <StackPanel MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="14">
+                <Image Source="avares://UnityJanitor/Assets/icon_256.png" Width="64" Height="64" />
+                <TextBlock Text="UnityJanitor" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <TextBlock HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Opacity="0.85"
+                       Text="Unity 工程磁盘维护工具：盘点工程、清理 Library、扫描打包产物、GUID 重复与工程对比、硬链接去重、归档压缩、打差分包。" />
+
+            <TextBlock HorizontalAlignment="Center" Text="{Binding VersionText}" />
+
+            <Button HorizontalAlignment="Center" Content="项目主页（GitHub）"
+                    Command="{Binding OpenRepositoryCommand}" Padding="12,6" />
+
+            <TextBlock HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" FontSize="12" Opacity="0.6"
+                       Text="基于 MIT 协议开源，随附于安装包内的 LICENSE 文件。&#x0a;Copyright © 2026 cyberMaestro&#x0a;本工具按「现状」提供，不附带任何明示或默示的担保。" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
