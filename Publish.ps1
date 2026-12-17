@@ -76,14 +76,16 @@ foreach ($proj in $projects) {
 
     try {
         # 离线容忍：nuget.org 不可达时用全局缓存完成还原（本机常态），不影响正常网络环境
+        # -p:Version 让 exe 元数据与发布版本一致（否则只有目录名带版本，程序集仍是 props 里的旧值）
         if ($proj.Aot) {
-            dotnet publish $projPath -c Release -r $rid -p:PublishAot=true `
+            dotnet publish $projPath -c Release -r $rid -p:PublishAot=true -p:Version=$Version `
                 -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true `
                 --nologo -v quiet 2>$null
         }
         else {
             dotnet publish $projPath -c Release -r $rid --self-contained true `
                 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+                -p:Version=$Version `
                 -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true `
                 --nologo -v quiet 2>$null
         }

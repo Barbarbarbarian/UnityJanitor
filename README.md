@@ -72,6 +72,10 @@ agent 也可以直接把 `bin` 加入 PATH 使用。
 发布前强制跑全量测试（含 Skill ↔ CLI 契约一致性检查），产物：GUI 单文件 exe +
 `ujanitor.exe`（NativeAOT）+ 组装好的 `ujanitor_skill/`，输出到版本目录与 `Publish/Latest`。
 
+CI 自动发版：推送 `v*` 标签触发 [release.yml](.github/workflows/release.yml)——同一测试闸门，
+产物为两个 zip（`UnityJanitor-<v>-win-x64.zip` GUI 单文件、`ujanitor_skill-<v>-win-x64.zip`
+skill 包），直接创建 GitHub Release。Actions 页也可手动触发，产出**草稿** Release 供预检。
+
 版本控制使用 git（GitHub 仓库 `Barbarbarbarian/UnityJanitor`），基于 MIT 协议开源；构建产物由 `.gitignore` 排除。
 
 ## 许可证
