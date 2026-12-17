@@ -88,6 +88,24 @@ public class ProjectArchiverTests : IDisposable {
     }
 
     [Fact]
+    public async Task Archive_ReportsSkippedFilesWhenReadFails() {
+        var proj = CreateUnityProject(_root, "ProjL");
+        // 独占锁住一个文件：归档的 File.OpenRead 读取失败 → 跳过但必须上报
+        var locked = Path.Combine(proj, "Assets", "locked.cs");
+        File.WriteAllText(locked, "// occupied");
+        using var hold = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var results = await ProjectArchiver.ArchiveAsync([proj], _root,
+            new ArchiveOptions { OutputDirectory = _output });
+
+        var result = Assert.Single(results);
+        var entry = "ProjL/Assets/locked.cs";
+        Assert.Contains(entry, result.SkippedFiles);
+        Assert.DoesNotContain(EntryNames(result.ArchivePath), e => e == entry);
+        Assert.Equal(1, result.FileCount); // main.cs 正常入包
+    }
+
+    [Fact]
     public async Task Archive_SkipCompressedAssets_StoresAlreadyCompressed() {
         var proj = CreateUnityProject(_root, "ProjS");
         var png = Path.Combine(proj, "Assets", "tex.png");

@@ -23,4 +23,11 @@ public sealed class ArchiveOptions {
 
 public sealed record ArchiveProgress(int FilesDone, int FilesTotal, long BytesDone, long BytesTotal, string CurrentPath);
 
-public sealed record ArchiveResult(string ArchivePath, int FileCount, long OriginalBytes, long ArchiveBytes, TimeSpan Elapsed);
+/// <param name="SkippedFiles">读取失败未入包的文件（zip 内相对路径）。归档不可重跑复原损坏，跳过必须可见。</param>
+public sealed record ArchiveResult(
+    string ArchivePath,
+    int FileCount,
+    long OriginalBytes,
+    long ArchiveBytes,
+    TimeSpan Elapsed,
+    IReadOnlyList<string> SkippedFiles);

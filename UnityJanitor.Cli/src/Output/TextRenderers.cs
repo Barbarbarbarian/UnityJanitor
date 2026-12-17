@@ -235,11 +235,15 @@ public static class TextRenderers {
 
     // ── archive ──────────────────────────────────────────────────────
 
-    public static TextReport RenderArchive(IReadOnlyList<ArchiveResult> results) {
-        var items = results.Select(r =>
-            $"Wrote {r.ArchivePath}  ({r.FileCount} files, {ByteFormat.Format(r.OriginalBytes)} -> {ByteFormat.Format(r.ArchiveBytes)}, {r.Elapsed.TotalSeconds:F0}s)").ToList();
+    public static TextReport RenderArchive(IReadOnlyList<ArchiveResult> outputs) {
+        var items = outputs.Select(r => {
+            var baseLine = $"Wrote {r.ArchivePath}  ({r.FileCount} files, {ByteFormat.Format(r.OriginalBytes)} -> {ByteFormat.Format(r.ArchiveBytes)}, {r.Elapsed.TotalSeconds:F0}s)";
+            return r.SkippedFiles.Count > 0
+                ? $"{baseLine}  [SKIPPED {r.SkippedFiles.Count}: {string.Join(", ", r.SkippedFiles.Take(3))}{(r.SkippedFiles.Count > 3 ? ", …" : "")}]"
+                : baseLine;
+        }).ToList();
         var footer = new List<string> {
-            $"{results.Count} archive(s) written, {ByteFormat.Format(results.Sum(r => r.OriginalBytes))} -> {ByteFormat.Format(results.Sum(r => r.ArchiveBytes))}.",
+            $"{outputs.Count} archive(s) written, {ByteFormat.Format(outputs.Sum(r => r.OriginalBytes))} -> {ByteFormat.Format(outputs.Sum(r => r.ArchiveBytes))}.",
         };
         return new TextReport([], items, footer);
     }

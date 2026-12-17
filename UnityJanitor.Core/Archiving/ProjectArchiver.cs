@@ -125,20 +125,30 @@ public static class ProjectArchiver {
 
         int filesDone = 0;
         long bytesDone = 0;
+        var skipped = new List<string>();
         using (var fs = new FileStream(zipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         using (var zip = new ZipArchive(fs, ZipArchiveMode.Create)) {
             foreach (var (entryName, path) in files) {
                 ct.ThrowIfCancellationRequested();
-                var level = ResolveLevel(path, options);
-                var entry = zip.CreateEntry(entryName.Replace('\\', '/'), level);
+                // 先开源流再建 zip 条目：打不开的文件直接进 SkippedFiles，不留空条目
+                // （ZipArchive Create 模式删不掉已建条目，先建后开会把空壳留在包里冒充文件）
+                FileStream source;
                 try {
                     // OpenRead 对符号链接自动解析到目标内容——链接就此物化进包
-                    using var source = File.OpenRead(path);
-                    using var target = entry.Open();
-                    CopyStream(source, target);
+                    source = File.OpenRead(path);
                 }
-                catch (IOException) { continue; } // 读取瞬间被删/锁，跳过该文件
-                catch (UnauthorizedAccessException) { continue; }
+                catch (IOException) { skipped.Add(entryName); continue; }
+                catch (UnauthorizedAccessException) { skipped.Add(entryName); continue; }
+
+                var entry = zip.CreateEntry(entryName.Replace('\\', '/'), ResolveLevel(path, options));
+                try {
+                    using (source)
+                    using (var target = entry.Open()) {
+                        Filesystem.CopyStream(source, target, ct);
+                    }
+                }
+                catch (IOException) { skipped.Add(entryName); continue; } // 拷贝中途失败：条目残缺但已上报
+                catch (UnauthorizedAccessException) { skipped.Add(entryName); continue; }
                 filesDone++;
                 try { bytesDone += new FileInfo(path).Length; }
                 catch (IOException) { }
@@ -148,14 +158,7 @@ public static class ProjectArchiver {
             }
         }
         stopwatch.Stop();
-        return new ArchiveResult(zipPath, filesDone, totalBytes, new FileInfo(zipPath).Length, stopwatch.Elapsed);
-    }
-
-    static void CopyStream(Stream source, Stream target) {
-        var buffer = new byte[64 * 1024];
-        int read;
-        while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
-            target.Write(buffer, 0, read);
+        return new ArchiveResult(zipPath, filesDone, totalBytes, new FileInfo(zipPath).Length, stopwatch.Elapsed, skipped);
     }
 
     static CompressionLevel ResolveLevel(string path, ArchiveOptions options) =>
