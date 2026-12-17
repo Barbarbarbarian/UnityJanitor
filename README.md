@@ -73,3 +73,7 @@ agent 也可以直接把 `bin` 加入 PATH 使用。
 `ujanitor.exe`（NativeAOT）+ 组装好的 `ujanitor_skill/`，输出到版本目录与 `Publish/Latest`。
 
 版本控制使用 git（GitHub 仓库 `Barbarbarbarian/UnityJanitor`），基于 MIT 协议开源；构建产物由 `.gitignore` 排除。
+
+## 许可证
+
+本项目基于 [MIT](LICENSE) 协议发布，版权所有 © 2026 cyberMaestro。
